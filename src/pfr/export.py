@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 
 def export_workbook(path: Path, data: pd.DataFrame, summary: pd.DataFrame, cfg: dict) -> None:
@@ -24,4 +25,7 @@ def export_workbook(path: Path, data: pd.DataFrame, summary: pd.DataFrame, cfg: 
     wb[summary_sheet].column_dimensions["A"].width = 16
     wb[summary_sheet].column_dimensions["B"].width = 14
     wb[summary_sheet].column_dimensions["C"].width = 12
+    # Colunas extras do Resumo (ex.: furo de assinatura, D): largura pelo tamanho do cabeçalho.
+    for index, name in enumerate(summary.columns[3:], start=4):
+        wb[summary_sheet].column_dimensions[get_column_letter(index)].width = len(str(name)) + 4
     wb.save(path)

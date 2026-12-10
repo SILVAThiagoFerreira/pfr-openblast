@@ -54,6 +54,30 @@ throwsCode(() => signature.validateTime([1000, -1, 1200], 1, 2), 'SIGNATURE_HOLE
 throwsCode(() => signature.validateTime([1000, 1000, 1200], 1, 2), 'SIGNATURE_HOLE_TIME');
 throwsCode(() => signature.validateTime([1000, 1000.4, 1200], 1, 2), 'SIGNATURE_HOLE_TIME');
 
+// 3b) Aba Resumo: sem furo de assinatura, três colunas (Plano, Data, Hora); com furo, uma coluna extra com o ID
+// numérico do furo. O ID 0 é válido (parseHoleId('0') devolve 0) e conta como furo.
+const summaryEvent = { planId: 'PP290726', date: '29/07/2026', time: '12:00:00' };
+// Arrays criados dentro do vm têm outro protótipo; JSON normaliza para comparar só o conteúdo.
+const summaryOf = (...args) => JSON.parse(JSON.stringify(signature.summaryRows(...args)));
+const plainSummary = [['Plano', 'Data', 'Hora'], ['PP290726', '29/07/2026', '12:00:00']];
+assert.deepEqual(summaryOf(summaryEvent, null, 'Furo de assinatura'), plainSummary, 'sem furo: null');
+assert.deepEqual(summaryOf(summaryEvent, undefined, 'Furo de assinatura'), plainSummary, 'sem furo: undefined');
+assert.deepEqual(
+  summaryOf(summaryEvent, 245, 'Furo de assinatura'),
+  [['Plano', 'Data', 'Hora', 'Furo de assinatura'], ['PP290726', '29/07/2026', '12:00:00', 245]],
+  'com furo: coluna extra com o ID'
+);
+assert.deepEqual(
+  summaryOf(summaryEvent, 0, '  Furo  '),
+  [['Plano', 'Data', 'Hora', 'Furo'], ['PP290726', '29/07/2026', '12:00:00', 0]],
+  'ID 0 e cabeçalho com espaços nas pontas'
+);
+assert.equal(signature.summaryRows(summaryEvent, 245, 'Furo de assinatura')[1][3], 245, 'ID é número, não texto');
+throwsCode(() => signature.summaryRows(summaryEvent, 245, '   '), 'SIGNATURE_HOLE_INVALID', /nome da coluna do furo de assinatura/);
+throwsCode(() => signature.summaryRows(summaryEvent, 245, undefined), 'SIGNATURE_HOLE_INVALID');
+throwsCode(() => signature.summaryRows(summaryEvent, '245', 'Furo de assinatura'), 'SIGNATURE_HOLE_INVALID', /número inteiro/);
+throwsCode(() => signature.summaryRows(summaryEvent, -1, 'Furo de assinatura'), 'SIGNATURE_HOLE_INVALID');
+
 // 4) Carga: o furo fica fora da redistribuição e da carga-alvo; o total conta a carga fixa.
 const holeCharges = [5, 40, 10, 12, 60];
 const WINDOW = { windowSize: 3, windowMinGapKg: 0.6 };

@@ -101,7 +101,11 @@ for (const root of [publicRoot, docsRoot]) {
   assert.match(app, /allowMissingHistory/);
   assert.match(app, /historySource === 'missing'/);
   assert.match(app, /MISSING_FIRE_DATE/);
-  assert.match(app, /\['Plano', 'Data', 'Hora'\]/);
+  // Aba Resumo: linhas montadas pela função pura (signature-hole.js) e chave do nome da coluna vinda de config.js.
+  assert.match(app, /OpenBlastSignatureHole\.summaryRows\(event, signatureHoleId, BUSINESS\.summarySignatureColumnName\)/);
+  assert.match(app, /function buildWorkbook\(data, event, signatureHoleId = null\)/);
+  assert.match(app, /workbook: buildWorkbook\(data, event, builtRows\.signatureHoleId\)/);
+  assert.match(fs.readFileSync(path.join(root, 'config.js'), 'utf8'), /summarySignatureColumnName: 'Furo de assinatura'/);
   assert.doesNotMatch(app, /dateSource === 'browser'/);
   assert.match(app, /runGeneration\(true\)/);
   assert.match(app, /Anexe os arquivos do plano para continuar/);

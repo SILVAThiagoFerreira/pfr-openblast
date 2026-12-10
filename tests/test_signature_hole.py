@@ -25,7 +25,7 @@ from pfr.config import load_config, normalize_config  # noqa: E402
 from pfr.elevation import resolve_elevations  # noqa: E402
 from pfr.pipeline import run  # noqa: E402
 from pfr.processing import _apply_stemming_variation, build_output_frame  # noqa: E402
-from pfr.validation import parse_signature_hole_id, validate_signature_hole  # noqa: E402
+from pfr.validation import parse_signature_hole_id, signature_hole_number, validate_signature_hole  # noqa: E402
 
 
 def _cfg(signature_hole_id="") -> dict:
@@ -64,6 +64,61 @@ def _merged(**overrides) -> pd.DataFrame:
 def _build(merged: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     mask = validate_signature_hole(merged, cfg)
     return build_output_frame(merged, "1234567", "30/04/2026", "06:04:41", cfg, signature_mask=mask)
+
+
+def _run_pipeline_sheets(signature_hole_id: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Executa o pipeline completo no caso de teste e devolve as abas "Dados dos Furos" e "Resumo"."""
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        input_root = root / "input"
+        input_root.mkdir()
+        (input_root / "projeto completo.csv").write_text(
+            "Number,UTM_X,UTM_Y,Length_m,Stemming_m,Diameter_mm,Subdrilling_m,Angle_deg,Azimuth_deg,Total_Charge_kg,eliminated\n"
+            "1,10,20,9,3,127,0.6,0,0,10,0\n"
+            "2,11,21,9,3,127,0.6,0,0,10,0\n"
+            "3,12,22,9,3,127,0.6,0,0,10,0\n"
+            "4,13,23,9,3,127,0.6,0,0,10,0\n"
+            "5,14,24,9,3,127,0.6,0,0,10,0\n",
+            encoding="utf-8",
+        )
+        (input_root / "config final.csv").write_text(
+            "Number,X,Y,Z,X_Toe,Y_Toe,Z_Toe,Length,Stemming,Diameter,Subdrilling,Angle,Azimuth,DetonatingTime,InputedCharge\n"
+            "1,10,20,30,10,20,29,9,3.0,0.127,0.6,0,0,1000,5\n"
+            "2,11,21,31,11,21,30,9,3.0,0.127,0.6,0,0,-1,0\n"
+            "3,12,22,32,12,22,31,9,3.1,0.127,0.6,0,0,1050,7.5\n"
+            "4,13,23,33,13,23,32,9,3.0,0.127,0.6,0,0,,20\n"
+            "5,14,24,34,14,24,33,9,3.0,0.127,0.6,0,0,1300,60\n",
+            encoding="utf-8",
+        )
+        (input_root / "HISTO-TESTE.txt").write_text("[Fire]2026/07/10-12:00:00\nBMO\n-\n", encoding="utf-8")
+
+        raw = load_config(ROOT / "config.yaml")
+        raw["paths"] = {
+            "project_root": str(root),
+            "input_root": str(input_root),
+            "output_root": str(root / "output"),
+            "backup_root": str(root / "backup"),
+            "log_root": str(root / "logs"),
+        }
+        raw["business"]["plan_id_source"] = "fallback"
+        raw["business"]["fallback_plan_id"] = "440726"
+        raw["business"]["signature_hole_id"] = signature_hole_id
+        raw["business"]["enforce_charge_total_target"] = False
+        raw["business"]["charge_total_target_kg"] = 100.0
+        raw["business"]["redistribute_zero_charges"] = False
+        config_path = root / "config_teste.yaml"
+        config_path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+        try:
+            result = run(config_path)
+            data = pd.read_excel(result.output_path, sheet_name="Dados dos Furos")
+            summary = pd.read_excel(result.output_path, sheet_name="Resumo")
+        finally:
+            for handler in list(logging.getLogger().handlers):
+                if isinstance(handler, logging.FileHandler):
+                    handler.close()
+                    logging.getLogger().removeHandler(handler)
+    return data, summary
 
 
 class SignatureHoleTest(unittest.TestCase):
@@ -219,55 +274,7 @@ class SignatureHoleTest(unittest.TestCase):
         self.assertIn("Furo de assinatura 172: o Z_Toe do Config Final não é cota", "\n".join(warnings))
 
     def test_pipeline_end_to_end_applies_the_rule_in_the_excel_output(self):
-        with TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            input_root = root / "input"
-            input_root.mkdir()
-            (input_root / "projeto completo.csv").write_text(
-                "Number,UTM_X,UTM_Y,Length_m,Stemming_m,Diameter_mm,Subdrilling_m,Angle_deg,Azimuth_deg,Total_Charge_kg,eliminated\n"
-                "1,10,20,9,3,127,0.6,0,0,10,0\n"
-                "2,11,21,9,3,127,0.6,0,0,10,0\n"
-                "3,12,22,9,3,127,0.6,0,0,10,0\n"
-                "4,13,23,9,3,127,0.6,0,0,10,0\n"
-                "5,14,24,9,3,127,0.6,0,0,10,0\n",
-                encoding="utf-8",
-            )
-            (input_root / "config final.csv").write_text(
-                "Number,X,Y,Z,X_Toe,Y_Toe,Z_Toe,Length,Stemming,Diameter,Subdrilling,Angle,Azimuth,DetonatingTime,InputedCharge\n"
-                "1,10,20,30,10,20,29,9,3.0,0.127,0.6,0,0,1000,5\n"
-                "2,11,21,31,11,21,30,9,3.0,0.127,0.6,0,0,-1,0\n"
-                "3,12,22,32,12,22,31,9,3.1,0.127,0.6,0,0,1050,7.5\n"
-                "4,13,23,33,13,23,32,9,3.0,0.127,0.6,0,0,,20\n"
-                "5,14,24,34,14,24,33,9,3.0,0.127,0.6,0,0,1300,60\n",
-                encoding="utf-8",
-            )
-            (input_root / "HISTO-TESTE.txt").write_text("[Fire]2026/07/10-12:00:00\nBMO\n-\n", encoding="utf-8")
-
-            raw = load_config(ROOT / "config.yaml")
-            raw["paths"] = {
-                "project_root": str(root),
-                "input_root": str(input_root),
-                "output_root": str(root / "output"),
-                "backup_root": str(root / "backup"),
-                "log_root": str(root / "logs"),
-            }
-            raw["business"]["plan_id_source"] = "fallback"
-            raw["business"]["fallback_plan_id"] = "440726"
-            raw["business"]["signature_hole_id"] = "3"
-            raw["business"]["enforce_charge_total_target"] = False
-            raw["business"]["charge_total_target_kg"] = 100.0
-            raw["business"]["redistribute_zero_charges"] = False
-            config_path = root / "config_teste.yaml"
-            config_path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
-
-            try:
-                result = run(config_path)
-                output = pd.read_excel(result.output_path, sheet_name="Dados dos Furos")
-            finally:
-                for handler in list(logging.getLogger().handlers):
-                    if isinstance(handler, logging.FileHandler):
-                        handler.close()
-                        logging.getLogger().removeHandler(handler)
+        output, _ = _run_pipeline_sheets("3")
 
         hole = output[output["id"] == 3].iloc[0]
         self.assertEqual(hole["cargas realizadas"], 7.5)
@@ -279,6 +286,29 @@ class SignatureHoleTest(unittest.TestCase):
         others = output[output["id"] != 3]
         self.assertEqual(others["tempo detonacao (ms)"].tolist(), [1000, 1025, 1175, 1300])
         self.assertTrue(np.allclose(others["diametro"].astype(float), 5.0))
+        self.assertEqual(len(output), 5)
+
+    def test_signature_hole_number_comes_from_validated_mask(self):
+        merged = _merged()
+        self.assertIsNone(signature_hole_number(merged, validate_signature_hole(merged, _cfg(""))))
+        self.assertEqual(signature_hole_number(merged, validate_signature_hole(merged, _cfg("3"))), 3)
+
+    def test_pipeline_summary_has_signature_hole_column_matching_the_data_sheet_id(self):
+        output, summary = _run_pipeline_sheets("3")
+
+        self.assertEqual(summary.columns.tolist(), ["Plano", "Data", "Hora", "Furo de assinatura"])
+        self.assertEqual(len(summary), 1)
+        hole_id = int(summary.iloc[0]["Furo de assinatura"])
+        self.assertEqual(hole_id, 3)
+        hole_row = output[output["id"] == hole_id]
+        self.assertEqual(len(hole_row), 1)
+        self.assertEqual(hole_row.iloc[0]["cargas realizadas"], 7.5)
+
+    def test_pipeline_summary_keeps_three_columns_without_signature_hole(self):
+        output, summary = _run_pipeline_sheets("")
+
+        self.assertEqual(summary.columns.tolist(), ["Plano", "Data", "Hora"])
+        self.assertEqual(len(summary), 1)
         self.assertEqual(len(output), 5)
 
 

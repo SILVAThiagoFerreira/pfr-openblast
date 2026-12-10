@@ -266,7 +266,7 @@ Regra atual:
 - converte o horário lido pelo offset selecionado antes de montar o Excel
 - horário manual: usado como horário local sem nova conversão
 - fallback da execução forçada com HISTO sem `[Fire]` legível: `12:00:00` local, identificado nos detalhes do resultado; sem HISTO, usar a data e o horário locais informados pelo usuário
-- aba `Resumo` do Excel: somente as colunas `Plano`, `Data` e `Hora`, com uma linha de valores
+- aba `Resumo` do Excel: as colunas `Plano`, `Data` e `Hora`, com uma linha de valores; quando há furo de assinatura, também a coluna `Furo de assinatura` com o `id` do furo
 
 ### 6. Extrai texto do PDF de perfuracao
 

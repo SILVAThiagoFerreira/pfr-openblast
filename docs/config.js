@@ -43,6 +43,9 @@ window.PFR_BROWSER_CONFIG = {
     elevationDesignSheetPattern: 'PROJETO PERFURA',
     // Furo de assinatura (espelho de business.signature_hole_id; vazio = sem furo de assinatura). Carga e tampão
     // desse furo não recebem ajustes automáticos; conversões, arredondamentos, tempo e cota seguem a regra normal.
-    signatureHoleId: ''
+    signatureHoleId: '',
+    // Aba Resumo: cabeçalho da coluna extra com o ID do furo de assinatura (espelho de
+    // business.summary_signature_column_name; a coluna só existe quando há furo de assinatura).
+    summarySignatureColumnName: 'Furo de assinatura'
   }
 };

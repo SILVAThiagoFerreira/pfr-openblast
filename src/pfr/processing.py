@@ -745,5 +745,23 @@ def build_output_frame(
     return data
 
 
-def build_summary(plan_id: str, blast_date: str, blast_time: str) -> pd.DataFrame:
-    return pd.DataFrame([[plan_id, blast_date, blast_time]], columns=["Plano", "Data", "Hora"])
+def build_summary(
+    plan_id: str,
+    blast_date: str,
+    blast_time: str,
+    signature_hole_id: int | None = None,
+    signature_column_name: str | None = None,
+) -> pd.DataFrame:
+    """Aba Resumo: Plano, Data e Hora; com furo de assinatura validado, uma coluna extra com o id (Number) do furo.
+
+    O id deve vir já validado (ver validation.validate_signature_hole). O nome da coluna vem de
+    business.summary_signature_column_name; não há nome padrão no código.
+    """
+    columns = ["Plano", "Data", "Hora"]
+    values = [plan_id, blast_date, blast_time]
+    if signature_hole_id is not None:
+        if not signature_column_name:
+            raise ValueError("Informe o nome da coluna do furo de assinatura na aba Resumo (business.summary_signature_column_name).")
+        columns.append(signature_column_name)
+        values.append(int(signature_hole_id))
+    return pd.DataFrame([values], columns=columns)

@@ -61,6 +61,17 @@ def validate_signature_hole(merged: pd.DataFrame, cfg: dict) -> pd.Series:
     return mask
 
 
+def signature_hole_number(merged: pd.DataFrame, signature_mask: pd.Series) -> int | None:
+    """Id (Number) do furo de assinatura já validado pela máscara; None quando não há furo de assinatura.
+
+    A máscara vem de validate_signature_hole, que garante exatamente um furo marcado com o ID configurado.
+    """
+    if not bool(signature_mask.any()):
+        return None
+    numbers = pd.to_numeric(merged.loc[signature_mask, "Number"], errors="coerce")
+    return int(numbers.iloc[0])
+
+
 def validate_columns(df, required: list[str], label: str) -> list[str]:
     missing = [col for col in required if col not in df.columns]
     return [f"{label} faltando colunas: {', '.join(missing)}"] if missing else []

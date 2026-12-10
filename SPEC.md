@@ -83,6 +83,8 @@ Demais furos:
 
 Avisos e registro: a CLI registra no log o furo de assinatura; o site mostra o furo nos detalhes do resultado e no log local de erro. Os avisos de cota do furo aparecem na lista de avisos.
 
+Coluna no Resumo: a regra vale quando o plano tem furo de assinatura (ID informado e validado). Nesse caso, a aba `Resumo` ganha a quarta coluna, com o nome em `business.summary_signature_column_name` (padrão `Furo de assinatura`) e o `id` do furo como inteiro, igual à coluna `id` de `Dados dos Furos`. Sem furo de assinatura, a aba `Resumo` tem somente `Plano`, `Data` e `Hora`.
+
 Implementação: `src/pfr/validation.py` (`parse_signature_hole_id`, `validate_signature_hole`), `src/pfr/processing.py` (`build_output_frame`), `src/pfr/elevation.py` (`resolve_elevations`, parâmetro `preserved`); no site, `public/signature-hole.js` (ID e tempo), `public/charge.js` (`distributeCharges` e `redistributeZeroCharges` com `fixedIndexes`), `public/stemming.js` (`applyVariation` com `preservedIndexes`), `public/elevation.js` (`hole.preserved`) e `public/app.js` (`buildRows`). Testes: `tests/test_signature_hole.py`, `tests/test_signature_hole.js`, `tests/test_browser_config.py`, `tests/test_frontend.js`.
 
 ## Validação
@@ -94,7 +96,7 @@ Implementação: `src/pfr/validation.py` (`parse_signature_hole_id`, `validate_s
 - No site, rejeitar alvo ausente, não numérico ou menor/igual a zero; rejeitar carga mínima ausente, não numérica ou menor/igual a zero; rejeitar ID de furo vazio, inexistente ou duplicado; rejeitar ID que pertença ao grupo de máximos originais; rejeitar mínimo acima da maior carga da planilha e alvos que não possam ser distribuídos entre os limites preservados, com mensagem clara antes do download.
 - Validar que todos os tempos de detonação exportados sejam inteiros, não negativos, preenchidos e únicos.
 - Abortar com erro claro se algo crítico faltar. No modo automático, o HISTO e um evento `[Fire]` identificável são obrigatórios. No modo forçado, o HISTO pode ser omitido somente quando o usuário informar a data e o horário locais do desmonte; o ID do plano é resolvido pela ordem da seção "ID textual e ordem de resolução (site)", e nenhum dos três é substituído pela data do computador.
-- A aba `Resumo` do Excel deve conter somente as colunas `Plano`, `Data` e `Hora`, com uma linha de valores.
+- A aba `Resumo` do Excel deve conter as colunas `Plano`, `Data` e `Hora`, com uma linha de valores; e, quando houver furo de assinatura, a coluna `Furo de assinatura` com o id do furo (inteiro, igual à coluna `id` de `Dados dos Furos`).
 - No site, os cabeçalhos das colunas obrigatórias são reconhecidos sem diferenciar caixa, acentos, espaços e separadores (ex.: `number` → `Number`, `z toe` → `Z_Toe`). Um cabeçalho só é ajustado quando a variação casa com uma única coluna conhecida e a coluna exata ainda não existe na tabela; cada ajuste aparece como aviso no resultado. Aliases já existentes (ex.: `Angle (º)`) são aplicados sem aviso.
 - No site, avisos de identificação (ID derivado do nome do arquivo ou ID gerado), ajustes de cabeçalho e ausência de cota (Z) não bloqueiam a geração. Continuam bloqueando: ausência de HISTO no modo automático, data ou horário ausentes no modo forçado, ID do plano inexistente no HISTO, anexos de planos diferentes, ambiguidade de blocos `[BlastingPlan]`, falta de colunas obrigatórias do Projeto Completo e do Config Final e qualquer erro de dados ou temporização.
 

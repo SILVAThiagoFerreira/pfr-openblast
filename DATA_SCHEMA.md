@@ -62,6 +62,7 @@ Exemplo validado (REG CRISTA F3, 27/10/2026): furo 171 — `Z Collar` 287,63; `Z
 
 ## Furo de assinatura
 Configuração: `business.signature_hole_id` (`config.yaml`; espelho `signatureHoleId` em `public/config.js`). Somente dígitos, o `Number` do furo; vazio = sem furo de assinatura.
+Nome da coluna do furo na aba `Resumo`: `business.summary_signature_column_name` (`config.yaml`; espelho `summarySignatureColumnName` em `public/config.js`), padrão `Furo de assinatura`.
 
 Regra de valor e formato em `Dados dos Furos` para o furo de assinatura (SPEC.md, "Furo de assinatura"): sem ajuste de valor em carga e tampão; formato, conversões e cota seguem a regra normal.
 - `cargas realizadas` = `InputedCharge` do Config Final, sem ajuste de valor (redistribuição, carga-alvo, fechamento de total).
@@ -71,7 +72,7 @@ Regra de valor e formato em `Dados dos Furos` para o furo de assinatura (SPEC.md
 - `Z (crest)` = `Z` do Config Final quando é cota; `Z (toe)` = `Z_Toe` do Config Final quando o Z (crest) é cota e o Z_Toe também é. Sem substituição pelo Plano de Perfuração e sem cálculo de Z (toe).
 - Demais colunas (`cargas previstas`, `tampao previsto`, `profundidade prevista/realizada`, `azimute`, `inclinacao`, `subfuracao`, `x`, `y`): formato e regra normal.
 
-Abas: o furo de assinatura não cria aba nova; a aba `Resumo` continua somente com `Plano`, `Data` e `Hora`.
+Abas: o furo de assinatura não cria aba nova. A aba `Resumo` tem `Plano`, `Data` e `Hora`; quando há furo de assinatura, ganha a quarta coluna `business.summary_signature_column_name` com o `id` do furo (inteiro, igual à coluna `id` de `Dados dos Furos`).
 
 ## Simulação de teste
 - `tampao previsto` e `tampao realizado` são exportados com uma casa decimal.
@@ -137,7 +138,7 @@ Abas:
 - `Dados dos Furos`
 - `Resumo`
 
-A aba `Resumo` contém somente três colunas e uma linha de dados: `Plano`, `Data` e `Hora`.
+A aba `Resumo` contém as colunas `Plano`, `Data` e `Hora` e uma linha de dados. Quando há furo de assinatura, contém também a quarta coluna `Furo de assinatura` (nome em `business.summary_signature_column_name`), com o `id` do furo como inteiro, igual à coluna `id` de `Dados dos Furos`. Sem furo de assinatura, são somente as três colunas.
 
 Colunas principais em `Dados dos Furos`:
 - `Data`, `Horario`, `Plano`, `Tipo`, `id`, `y`, `x`, `Z (crest)`, `Z (toe)`, `profundidade prevista`, `profundidade realizada`, `azimute`, `inclinacao`, `cargas previstas`, `cargas realizadas`, `tampao previsto`, `tampao realizado`, `subfuracao`, `diametro`, `tempo detonacao (ms)`
@@ -145,7 +146,7 @@ Colunas principais em `Dados dos Furos`:
 ## Metadados de identificação
 IDs de plano podem aparecer como `PP370626`, `PP0370626` ou com separadores. A composição é `PLANO;MÊS;ANO`: os quatro últimos dígitos são mês e ano, e o trecho anterior é o plano. Para comparação, o prefixo e os separadores são removidos, zeros à esquerda do plano são ignorados, o ano deve ser igual e o mês é ignorado para permitir detonação em mês posterior ou anterior ao mês de emissão. A forma encontrada no HISTO é mantida como o ID do evento na saída. Se houver múltiplos blocos compatíveis, o mês coincidente tem prioridade; sem desempate único, a validação falha por ambiguidade.
 
-O novo padrão também aceita marcadores `BP:440826` e `BP: PP440826`. No modo online, os metadados de identificação, execução e fontes do evento permanecem visíveis no resultado da página; a aba `Resumo` contém apenas `Plano`, `Data` e `Hora`. A execução forçada não desativa as validações de estrutura ou temporização.
+O novo padrão também aceita marcadores `BP:440826` e `BP: PP440826`. No modo online, os metadados de identificação, execução e fontes do evento permanecem visíveis no resultado da página; a aba `Resumo` contém `Plano`, `Data` e `Hora` (e a coluna `Furo de assinatura`, quando houver furo de assinatura). A execução forçada não desativa as validações de estrutura ou temporização.
 
 ### ID do plano no site (formato da coluna `Plano`)
 A coluna `Plano` (em `Dados dos Furos` e em `Resumo`) passou a aceitar dois formatos:

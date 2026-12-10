@@ -59,5 +59,22 @@
     }
   }
 
-  root.OpenBlastSignatureHole = { parseHoleId, findHoleIndex, validateTime };
+  // Linhas da aba Resumo (array de arrays). Sem furo de assinatura: Plano, Data, Hora. Com furo: uma coluna extra
+  // com o ID do furo (Number) no cabeçalho `columnName`. `event` traz planId, date e time já resolvidos.
+  function summaryRows(event, holeId, columnName) {
+    const base = [event.planId, event.date, event.time];
+    if (holeId === null || holeId === undefined) {
+      return [['Plano', 'Data', 'Hora'], base];
+    }
+    if (!Number.isInteger(holeId) || holeId < 0) {
+      throw coded('SIGNATURE_HOLE_INVALID', `O ID do furo de assinatura para a aba Resumo deve ser um número inteiro. Valor recebido: "${holeId}".`);
+    }
+    const header = String(columnName ?? '').trim();
+    if (!header) {
+      throw coded('SIGNATURE_HOLE_INVALID', 'O nome da coluna do furo de assinatura da aba Resumo está vazio na configuração do site (summarySignatureColumnName).');
+    }
+    return [['Plano', 'Data', 'Hora', header], [...base, holeId]];
+  }
+
+  root.OpenBlastSignatureHole = { parseHoleId, findHoleIndex, validateTime, summaryRows };
 })(typeof window !== 'undefined' ? window : globalThis);

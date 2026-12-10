@@ -36,6 +36,7 @@ business:
   output_name_template: "Plano_Fogo_Realizado_PP{plan_id}.xlsx"
   data_sheet_name: "Dados dos Furos"
   summary_sheet_name: "Resumo"
+  summary_signature_column_name: "Furo de assinatura"
   use_final_detonating_time_as_is: true
   fill_missing_detonating_time: true
   simulate_stemming_variation: true

@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import numpy as np
 import pandas as pd
 import unittest
 from openpyxl import load_workbook
@@ -34,6 +35,35 @@ class ProcessingTest(unittest.TestCase):
                 ("Plano", "Data", "Hora"),
                 ("440726", "26/09/2026", "12:06:20"),
             ])
+
+    def test_summary_with_signature_hole_adds_column_with_hole_id(self):
+        cfg = normalize_config(load_config(ROOT / "config.yaml"), ROOT)
+        column = cfg["business"]["summary_signature_column_name"]
+        summary = build_summary("440726", "26/09/2026", "12:06:20", signature_hole_id=245, signature_column_name=column)
+        self.assertEqual(summary.columns.tolist(), ["Plano", "Data", "Hora", column])
+        self.assertEqual(summary.values.tolist(), [["440726", "26/09/2026", "12:06:20", 245]])
+        self.assertIsInstance(summary.iloc[0][column], (int, np.integer))
+
+        with TemporaryDirectory() as tmp:
+            output = Path(tmp) / "resumo.xlsx"
+            data = pd.DataFrame({"Plano": ["440726"]})
+            export_workbook(output, data, summary, cfg)
+            ws = load_workbook(output)[cfg["business"]["summary_sheet_name"]]
+            self.assertEqual(ws.max_row, 2)
+            self.assertEqual(ws.max_column, 4)
+            self.assertEqual(list(ws.values), [
+                ("Plano", "Data", "Hora", column),
+                ("440726", "26/09/2026", "12:06:20", 245),
+            ])
+            self.assertGreater(ws.column_dimensions["D"].width, 0)
+
+    def test_summary_without_signature_hole_id_keeps_three_columns_even_with_column_name(self):
+        summary = build_summary("440726", "26/09/2026", "12:06:20", signature_hole_id=None, signature_column_name="Furo de assinatura")
+        self.assertEqual(summary.columns.tolist(), ["Plano", "Data", "Hora"])
+
+    def test_summary_with_signature_hole_requires_column_name(self):
+        with self.assertRaises(ValueError):
+            build_summary("440726", "26/09/2026", "12:06:20", signature_hole_id=245)
 
     def test_config_final_rows_are_kept_when_project_marks_them_eliminated(self):
         project = pd.DataFrame({"Number": [1, 2, 3], "eliminated": [0, 1, 0]})

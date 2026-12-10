@@ -20,6 +20,8 @@ SCALAR_KEYS = {
     "elevation_design_sheet_pattern": "elevationDesignSheetPattern",
     # Furo de assinatura: ID padrão do site (vazio = nenhum furo de assinatura).
     "signature_hole_id": "signatureHoleId",
+    # Furo de assinatura na aba Resumo: cabeçalho da coluna extra (existe só com furo de assinatura).
+    "summary_signature_column_name": "summarySignatureColumnName",
     # Carga mínima por furo: passo entre as cargas de carga baixa (nenhuma carga se repete).
     "charge_minimum_step_kg": "chargeMinimumStepKg",
     # Carga zerada na redistribuição padrão (site): carga mínima dos zerados.

@@ -47,6 +47,7 @@ Regras em SPEC.md, seção "Furo de assinatura". Quando não há furo de assinat
 - Tampão (passo 15): sem variação simulada; a casa decimal segue a regra normal (passo 16).
 - Diâmetro (passo 16): conversão normal de metros para polegadas, como nos demais furos.
 - Saída (passos 18 e 19): a linha do furo aparece na aba `Dados dos Furos` com os valores acima; a CLI registra o furo no log; no site, o furo aparece nos detalhes do resultado.
+- Resumo (passo 19): quando há furo de assinatura, a aba `Resumo` recebe a quarta coluna `Furo de assinatura` (nome em `business.summary_signature_column_name`) com o `id` do furo, como inteiro. Sem furo de assinatura, permanecem `Plano`, `Data` e `Hora`.
 
 ### Modo online incremental
 As seleções sucessivas são acumuladas em memória, com deduplicação por nome, tamanho e data de modificação. A remoção atualiza imediatamente o conjunto submetido. Antes de escolher o evento do HISTO, o pipeline coleta IDs candidatos dos nomes e das primeiras linhas das tabelas e cruza-os com o bloco de plano usando a composição `PLANO;MÊS;ANO`: zeros à esquerda e separadores são normalizados, o ano é preservado e o mês não impede a associação.

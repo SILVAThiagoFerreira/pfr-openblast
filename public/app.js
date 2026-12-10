@@ -744,14 +744,14 @@ function summarizeChargeDistribution(data, chargeOptions = {}, chargeMetadata = 
   };
 }
 
-function buildWorkbook(data, event) {
+// signatureHoleId: ID do furo de assinatura (null sem furo). Com furo, a aba Resumo ganha uma coluna extra.
+function buildWorkbook(data, event, signatureHoleId = null) {
   const sheet = XLSX.utils.json_to_sheet(data, { header: OUTPUT_COLUMNS });
   sheet['!cols'] = [14, 12, 12, 12, 10, 12, 12, 12, 12, 18, 18, 12, 12, 16, 16, 16, 16, 12, 12, 18].map(width => ({ wch: width }));
-  const summary = XLSX.utils.aoa_to_sheet([
-    ['Plano', 'Data', 'Hora'],
-    [event.planId, event.date, event.time]
-  ]);
-  summary['!cols'] = [{ wch: 16 }, { wch: 14 }, { wch: 12 }];
+  const summaryData = window.OpenBlastSignatureHole.summaryRows(event, signatureHoleId, BUSINESS.summarySignatureColumnName);
+  const summary = XLSX.utils.aoa_to_sheet(summaryData);
+  const summaryWidths = [16, 14, 12, 18];
+  summary['!cols'] = summaryData[0].map((_, index) => ({ wch: summaryWidths[index] }));
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, 'Dados dos Furos');
   XLSX.utils.book_append_sheet(workbook, summary, 'Resumo');
@@ -837,7 +837,7 @@ async function generateLocally(files, chargeOptions = {}, timeOptions = {}, plan
     throw new Error(`A quantidade de furos exportados (${data.length}) divergiu do Config Final (${finalRows.length}).`);
   }
   return {
-    workbook: buildWorkbook(data, event), event, rows: data.length,
+    workbook: buildWorkbook(data, event, builtRows.signatureHoleId), event, rows: data.length,
     fileName: outputName.fileName, warnings, planIdSource: identity.source,
     totalCharge: data.reduce((sum, row) => sum + (row['cargas realizadas'] ?? 0), 0),
     sourceFinalRows: builtRows.sourceFinalRows,

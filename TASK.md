@@ -15,7 +15,7 @@ Regras operacionais atuais:
 - Quando houver furos com `InputedCharge` zerado, a carga deve ser redistribuída com total alvo configurado, preservando o menor e o maior valor da coluna.
 - Quando `business.enforce_charge_total_target` estiver habilitado, a carga total aplicada deve fechar no alvo configurado mesmo sem furos zerados, preservando o menor e o maior valor da coluna.
 - O `Config Final` é a fonte autoritativa dos furos realizados: IDs presentes nele devem permanecer na saída mesmo que o `Projeto Completo` marque esses registros como `eliminated`. `business.include_eliminated` controla a exceção explícita, a cardinalidade deve ser validada e as contagens ficam no log.
-- A aba `Resumo` do Excel contém somente as colunas `Plano`, `Data` e `Hora`, com uma linha de valores.
+- A aba `Resumo` do Excel contém as colunas `Plano`, `Data` e `Hora`, com uma linha de valores; com furo de assinatura, contém também a coluna `Furo de assinatura` (ver "Atualização (2026-12-10): coluna do furo de assinatura no Resumo").
 - A publicação no GitHub Pages deve operar sem inteligência artificial, chave de API ou serviço pago; o modo público processa os anexos localmente no navegador.
 - O site deve oferecer um bloco opcional para informar o total de carga realizada em kg, a carga mínima por furo e o ID do furo que receberá o mínimo; quando habilitado, deve distribuir a diferença em todo o plano, fixar esse mínimo no ID informado, preservar exatamente todos os furos empatados na maior carga original da planilha e fechar o total informado, validando combinações inviáveis e o conflito de um ID mínimo que já seja máximo.
 - A interface pública deve identificar as tabelas pelas colunas, validar a assinatura do PDF, rejeitar anexos duplicados/excessivos e gerar log local quando a validação falhar.
@@ -153,3 +153,11 @@ Ordem aplicada (AGENTS.md): especificação (SPEC, PIPELINE, DATA_SCHEMA), confi
 - Testes: `tests/test_charge.js` (caso sintético com as repetições do REG RAMPA F3, 60 zerados, passo reduzido, recusas, furo de assinatura, bloco com mínimo de 3 e de 21 kg, varredura de 200 cenários), `tests/test_signature_hole.js`, `tests/test_browser_config.py` (espelho dos dois passos), `tests/test_frontend.js` (ligação em `app.js` e `docs/`).
 - Resultado no REG RAMPA F3, executando `generateLocally` do `public/app.js` sobre os CSV e o PDF de entrada (somente leitura, saída em rascunho): sem bloco, antes 174 furos repetidos (48 valores) e total 10.008,820136 kg; depois 0 repetidos e total 10.008,82 kg. Com bloco (mínimo 3 kg e 21 kg, alvo = soma da entrada, ID 141): 0 repetidos antes e depois, total 10.008,82 kg.
 - Pendências abertas: (1) a CLI (`src/pfr/processing.py`, `_redistribute_zero_charges`) ainda usa a regra anterior, com a mesma repetição; não foi alterada nesta rodada, que cobre só o site; (2) `chargeTarget` de `public/config.js` deixou de ser lido pela redistribuição padrão (permanece como espelho de `business.charge_total_target_kg`).
+
+## Atualização (2026-12-10): coluna do furo de assinatura no Resumo
+Motivo: quando o plano tem furo de assinatura, a aba `Resumo` do Excel deve identificar esse furo, sem alterar o Resumo dos planos que não têm furo de assinatura.
+
+- Aba `Resumo`: quando há furo de assinatura, ganha a quarta coluna `Furo de assinatura` com o `id` do furo, como inteiro, igual à coluna `id` de `Dados dos Furos`. Sem furo de assinatura, a aba segue com `Plano`, `Data` e `Hora`.
+- Configuração nova: `business.summary_signature_column_name` (padrão `Furo de assinatura`) em `config.yaml`; espelho `summarySignatureColumnName` em `public/config.js`.
+- Documentação atualizada: `SPEC.md` (Validação e "Furo de assinatura"), `DATA_SCHEMA.md` (Furo de assinatura e Saída Excel), `PIPELINE.md` (passo 19), `README.md` (Resumo e "Furo de assinatura"), `docs/DOCUMENTACAO_FLUXO_PLANO_REALIZADO.md` e `docs/INPUTS_PRODUCAO_REALIZADO.md`.
+- Implementação e testes do código (`src/pfr/`, `public/`, `docs/`, `tests/`) não fazem parte desta entrada; esta registra a regra documentada.
