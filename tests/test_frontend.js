@@ -145,7 +145,15 @@ for (const root of [publicRoot, docsRoot]) {
   assert.match(html, /src="\.\/charge\.js\?[^"]*"[\s\S]*src="\.\/elevation\.js\?[^"]*"[\s\S]*src="\.\/signature-hole\.js\?[^"]*"[\s\S]*src="\.\/stemming\.js\?[^"]*"[\s\S]*src="\.\/app\.js\?/);
   assert.match(app, /readSignatureHole\(\)/);
   assert.match(app, /OpenBlastSignatureHole\.findHoleIndex/);
-  assert.match(app, /OpenBlastSignatureHole\.validateTime/);
+  assert.match(app, /OpenBlastSignatureHole\.resolveTime/);
+  assert.match(app, /OpenBlastSignatureHole\.parseManualTime/);
+  assert.match(app, /BUSINESS\.signatureHoleTimeMissingLabel/);
+  assert.match(app, /TIME_ERROR_CODES = \['SIGNATURE_HOLE_TIME_INPUT', 'SIGNATURE_HOLE_TIME_REPEATED'\]/);
+  // Campo do tempo manual: oculto por padrão, rótulo e erro próprios (aparece só quando a entrada do furo não tem tempo).
+  assert.match(html, /id="signature-hole-time-field"[^>]*hidden/);
+  assert.match(html, /<label for="signature-hole-time">Tempo de detonação do furo de assinatura \(ms\)<\/label>/);
+  assert.match(html, /id="signature-hole-time-error"[^>]*role="alert"/);
+  assert.match(html, /id="signature-hole-time"[^>]*inputmode="numeric"/);
   assert.match(app, /OpenBlastStemming\.applyVariation/);
   assert.match(app, /OpenBlastCharge\.redistributeZeroCharges/);
   assert.match(app, /SIGNATURE_HOLE/);

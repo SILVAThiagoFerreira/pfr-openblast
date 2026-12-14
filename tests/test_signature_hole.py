@@ -24,8 +24,18 @@ if str(SRC) not in sys.path:
 from pfr.config import load_config, normalize_config  # noqa: E402
 from pfr.elevation import resolve_elevations  # noqa: E402
 from pfr.pipeline import run  # noqa: E402
-from pfr.processing import _apply_stemming_variation, build_output_frame  # noqa: E402
-from pfr.validation import parse_signature_hole_id, signature_hole_number, validate_signature_hole  # noqa: E402
+from pfr.processing import _apply_stemming_variation, _fill_missing_detonating_time, build_output_frame  # noqa: E402
+from pfr.validation import (  # noqa: E402
+    parse_signature_hole_id,
+    SignatureTime,
+    parse_signature_time_ms,
+    resolve_signature_time,
+    signature_hole_number,
+    validate_output,
+    validate_signature_hole,
+)
+
+LABEL = "Não informado"
 
 
 def _cfg(signature_hole_id="") -> dict:
@@ -66,7 +76,7 @@ def _build(merged: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     return build_output_frame(merged, "1234567", "30/04/2026", "06:04:41", cfg, signature_mask=mask)
 
 
-def _run_pipeline_sheets(signature_hole_id: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _run_pipeline_sheets(signature_hole_id: str, signature_hole_time_ms=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Executa o pipeline completo no caso de teste e devolve as abas "Dados dos Furos" e "Resumo"."""
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -103,6 +113,7 @@ def _run_pipeline_sheets(signature_hole_id: str) -> tuple[pd.DataFrame, pd.DataF
         raw["business"]["plan_id_source"] = "fallback"
         raw["business"]["fallback_plan_id"] = "440726"
         raw["business"]["signature_hole_id"] = signature_hole_id
+        raw["business"]["signature_hole_time_ms"] = signature_hole_time_ms
         raw["business"]["enforce_charge_total_target"] = False
         raw["business"]["charge_total_target_kg"] = 100.0
         raw["business"]["redistribute_zero_charges"] = False
@@ -182,16 +193,131 @@ class SignatureHoleTest(unittest.TestCase):
         # O furo de assinatura é a primeira ocorrência de 1050; o furo posterior com o mesmo tempo é imputado.
         self.assertEqual(data["tempo detonacao (ms)"].tolist(), [1000, 1025, 1050, 1175, 1300])
 
-    def test_hole_time_repeated_from_an_earlier_hole_raises(self):
+    def test_hole_time_repeated_from_an_earlier_hole_is_not_informed_without_blocking(self):
         merged = _merged(DetonatingTime=[1000.0, 1050.0, 1050.0, np.nan, 1300.0])
-        with self.assertRaisesRegex(ValueError, "tempo de detonação válido"):
-            validate_signature_hole(merged, _cfg("3"))
+        data = _build(merged, _cfg("3"))
 
-    def test_hole_time_missing_or_negative_raises_because_it_cannot_be_imputed(self):
+        # Tempo do furo 3 repete o do furo 2: sem tempo válido, o furo sai com o rótulo e fica fora da sequência.
+        # O furo 4 é imputado entre 1050 (furo 2) e 1300 (furo 5), como se o furo 3 não existisse.
+        self.assertEqual(data["tempo detonacao (ms)"].tolist(), [1000, 1050, LABEL, 1175, 1300])
+        self.assertEqual(merged.attrs["signature_time_state"], "nao-informado")
+
+    def test_hole_time_missing_or_negative_is_not_informed_and_leaves_the_sequence(self):
         for times in ([1000.0, np.nan, np.nan, np.nan, 1300.0], [1000.0, np.nan, -1.0, np.nan, 1300.0]):
             with self.subTest(times=times):
-                with self.assertRaisesRegex(ValueError, "tempo de detonação válido"):
-                    validate_signature_hole(_merged(DetonatingTime=times), _cfg("3"))
+                data = _build(_merged(DetonatingTime=times), _cfg("3"))
+                self.assertEqual(data.loc[data["id"] == 3, "tempo detonacao (ms)"].iloc[0], LABEL)
+                others = data.loc[data["id"] != 3, "tempo detonacao (ms)"].tolist()
+                self.assertEqual(others[0], 1000)
+                self.assertEqual(others[-1], 1300)
+                self.assertTrue(all(isinstance(value, int) and 1000 < value < 1300 for value in others[1:-1]))
+                self.assertEqual(len(set(others)), len(others))
+
+    def test_missing_hole_time_is_excluded_from_imputation_like_an_absent_hole(self):
+        excluded = pd.Series([False, False, True, False, False])
+        times = pd.Series([1000.0, np.nan, np.nan, np.nan, 1300.0])
+        with_hole_out, imputed = _fill_missing_detonating_time(times, True, excluded=excluded)
+        without_hole = pd.Series([1000.0, np.nan, np.nan, 1300.0])
+        expected, expected_imputed = _fill_missing_detonating_time(without_hole, True)
+
+        self.assertTrue(pd.isna(with_hole_out.iloc[2]))
+        self.assertEqual(with_hole_out[~excluded].tolist(), expected.tolist())
+        self.assertEqual(imputed, expected_imputed)
+
+    def test_hole_time_missing_is_accepted_only_on_the_hole_row_in_validate_output(self):
+        cfg = _cfg("3")
+        data = _build(_merged(DetonatingTime=[1000.0, np.nan, np.nan, np.nan, 1300.0]), cfg)
+        charges = _merged(DetonatingTime=[1000.0, np.nan, np.nan, np.nan, 1300.0])["r_explosive"]
+        hole_mask = data["id"] == 3
+
+        validate_output(data, charges, cfg, signature_time_missing=hole_mask)
+
+        with self.assertRaisesRegex(ValueError, "Tempo de detonacao ausente"):
+            validate_output(data, charges, cfg)
+        moved = data.copy()
+        moved.loc[moved["id"] == 1, "tempo detonacao (ms)"] = LABEL
+        with self.assertRaisesRegex(ValueError, "só é aceito no tempo do furo de assinatura"):
+            validate_output(moved, charges, cfg, signature_time_missing=hole_mask)
+        blank = data.copy()
+        blank.loc[blank["id"] == 4, "tempo detonacao (ms)"] = pd.NA
+        with self.assertRaisesRegex(ValueError, "Tempo de detonacao ausente"):
+            validate_output(blank, charges, cfg, signature_time_missing=hole_mask)
+
+    def test_custom_missing_label_is_read_from_config(self):
+        cfg = _cfg("3")
+        cfg["business"]["signature_hole_time_missing_label"] = "SEM TEMPO"
+        data = _build(_merged(DetonatingTime=[1000.0, np.nan, np.nan, np.nan, 1300.0]), cfg)
+
+        self.assertEqual(data.loc[data["id"] == 3, "tempo detonacao (ms)"].iloc[0], "SEM TEMPO")
+        cfg["business"]["signature_hole_time_missing_label"] = ""
+        with self.assertRaisesRegex(ValueError, "signature_hole_time_missing_label"):
+            _build(_merged(DetonatingTime=[1000.0, np.nan, np.nan, np.nan, 1300.0]), cfg)
+
+    def test_validate_signature_hole_no_longer_checks_the_time(self):
+        mask = validate_signature_hole(_merged(DetonatingTime=[1000.0, 1050.0, 1050.0, np.nan, 1300.0]), _cfg("3"))
+        self.assertEqual(mask.tolist(), [False, False, True, False, False])
+
+    def test_manual_time_is_used_as_anchor_when_entry_has_no_valid_time(self):
+        cfg = _cfg("2")
+        cfg["business"]["signature_hole_time_ms"] = 1100
+        merged = _merged(DetonatingTime=[1000.0, np.nan, 1050.0, np.nan, 1300.0])
+        data = _build(merged, cfg)
+
+        # Manual 1100 entra como âncora (não imputada); o furo 4 é imputado entre 1050 e 1300.
+        self.assertEqual(data.loc[data["id"] == 2, "tempo detonacao (ms)"].iloc[0], 1100)
+        self.assertEqual(data["tempo detonacao (ms)"].tolist(), [1000, 1100, 1050, 1175, 1300])
+        self.assertEqual(merged.attrs["signature_time_state"], "manual")
+        self.assertEqual(merged.attrs["signature_time_description"], "manual (1100 ms)")
+
+    def test_manual_time_is_ignored_when_entry_has_a_valid_time(self):
+        cfg = _cfg("3")
+        cfg["business"]["signature_hole_time_ms"] = 1050  # repetiria o furo 2, mas não é usado
+        merged = _merged(DetonatingTime=[1000.0, 1025.0, 1049.6, np.nan, 1300.0])
+        data = _build(merged, cfg)
+
+        self.assertEqual(data.loc[data["id"] == 3, "tempo detonacao (ms)"].iloc[0], 1050)
+        self.assertEqual(merged.attrs["signature_time_state"], "entrada")
+
+    def test_manual_time_repeated_from_an_earlier_hole_raises_explicitly(self):
+        cfg = _cfg("3")
+        cfg["business"]["signature_hole_time_ms"] = 1050
+        merged = _merged(DetonatingTime=[1000.0, 1050.0, np.nan, np.nan, 1300.0])
+        with self.assertRaisesRegex(ValueError, "tempo manual do furo de assinatura 3.*repete o tempo de um furo anterior"):
+            _build(merged, cfg)
+
+    def test_manual_time_invalid_values_raise_explicitly(self):
+        for value in ("1500", 1500.5, 1500.0, -1, True):
+            with self.subTest(value=value):
+                cfg = _cfg("3")
+                cfg["business"]["signature_hole_time_ms"] = value
+                with self.assertRaisesRegex(ValueError, "signature_hole_time_ms"):
+                    _build(_merged(DetonatingTime=[1000.0, np.nan, 1050.0, np.nan, 1300.0]), cfg)
+
+    def test_manual_time_empty_or_zero_is_parsed_correctly(self):
+        self.assertIsNone(parse_signature_time_ms(None))
+        self.assertIsNone(parse_signature_time_ms(""))
+        self.assertIsNone(parse_signature_time_ms("   "))
+        self.assertEqual(parse_signature_time_ms(0), 0)
+        self.assertEqual(parse_signature_time_ms(1500), 1500)
+
+    def test_resolve_signature_time_states(self):
+        cfg = _cfg("3")
+        mask_for = lambda merged: validate_signature_hole(merged, cfg)  # noqa: E731
+        merged = _merged(DetonatingTime=[1000.0, np.nan, 1050.0, np.nan, 1300.0])
+        self.assertEqual(resolve_signature_time(merged, cfg, mask_for(merged)).state, "entrada")
+        self.assertIsNone(resolve_signature_time(merged, cfg, pd.Series(False, index=merged.index)))
+
+        missing = _merged(DetonatingTime=[1000.0, np.nan, np.nan, np.nan, 1300.0])
+        state = resolve_signature_time(missing, cfg, mask_for(missing))
+        self.assertEqual(state, SignatureTime("nao-informado", label=LABEL))
+        self.assertEqual(state.description(), LABEL)
+
+    def test_missing_time_is_explicit_in_the_build_state_attributes(self):
+        merged = _merged(DetonatingTime=[1000.0, np.nan, np.nan, np.nan, 1300.0])
+        _build(merged, _cfg("3"))
+        self.assertEqual(merged.attrs["signature_time_state"], "nao-informado")
+        self.assertEqual(merged.attrs["signature_time_label"], LABEL)
+        self.assertEqual(merged.attrs["signature_time_description"], LABEL)
 
     def test_signature_hole_with_unknown_id_raises_explicit_error(self):
         with self.assertRaisesRegex(ValueError, "furo de assinatura 99 não foi encontrado"):
@@ -310,6 +436,38 @@ class SignatureHoleTest(unittest.TestCase):
         self.assertEqual(summary.columns.tolist(), ["Plano", "Data", "Hora"])
         self.assertEqual(len(summary), 1)
         self.assertEqual(len(output), 5)
+
+    def test_pipeline_without_valid_hole_time_writes_label_warns_and_keeps_generating(self):
+        with self.assertLogs("pfr", level="INFO") as logs:
+            output, summary = _run_pipeline_sheets("2")
+
+        self.assertEqual(len(output), 5)
+        self.assertEqual(output.loc[output["id"] == 2, "tempo detonacao (ms)"].iloc[0], LABEL)
+        self.assertEqual(output.loc[output["id"] != 2, "tempo detonacao (ms)"].tolist(), [1000, 1050, 1175, 1300])
+        self.assertEqual(summary.columns.tolist(), ["Plano", "Data", "Hora", "Furo de assinatura"])
+        joined = "\n".join(logs.output)
+        self.assertIn("Furo de assinatura 2: tempo de detonacao = Não informado", joined)
+        self.assertIn(
+            'Furo de assinatura 2: sem tempo de detonação válido na entrada; a célula do tempo saiu como "Não informado". '
+            "Informe o tempo manualmente (business.signature_hole_time_ms) e gere novamente, se quiser o tempo no Excel.",
+            joined,
+        )
+
+    def test_pipeline_manual_hole_time_is_written_without_warning(self):
+        with self.assertLogs("pfr", level="INFO") as logs:
+            output, _ = _run_pipeline_sheets("2", signature_hole_time_ms=1500)
+
+        self.assertEqual(output.loc[output["id"] == 2, "tempo detonacao (ms)"].iloc[0], 1500)
+        joined = "\n".join(logs.output)
+        self.assertIn("Furo de assinatura 2: tempo de detonacao = manual (1500 ms)", joined)
+        self.assertNotIn("sem tempo de detonação válido", joined)
+
+    def test_config_yaml_declares_manual_time_empty_and_the_missing_label(self):
+        business = load_config(ROOT / "config.yaml")["business"]
+
+        self.assertIn("signature_hole_time_ms", business)
+        self.assertIsNone(business["signature_hole_time_ms"])
+        self.assertEqual(business["signature_hole_time_missing_label"], LABEL)
 
 
 if __name__ == "__main__":

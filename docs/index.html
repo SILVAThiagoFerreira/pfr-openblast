@@ -7,7 +7,7 @@
   <title>Plano de Fogo Realizado</title>
   <link rel="icon" type="image/svg+xml" href="./assets/openblast-favicon-white.svg">
   <link rel="stylesheet" href="./styles.css?v=20261112-clean-ui-2">
-  <link rel="stylesheet" href="./force-execution.css?v=20261109-signature">
+  <link rel="stylesheet" href="./force-execution.css?v=20261214-signature-time">
   <link rel="stylesheet" href="./brex-import.css?v=20261029-brex">
 </head>
 <body>
@@ -187,6 +187,12 @@
                 <input id="signature-hole-id" name="signatureHoleId" type="text" inputmode="numeric" list="signature-hole-options" autocomplete="off" placeholder="Escolha ou digite, ex.: 245" aria-describedby="signature-hole-error">
                 <datalist id="signature-hole-options"></datalist>
                 <p id="signature-hole-error" class="field-error" role="alert" hidden></p>
+                <div id="signature-hole-time-field" class="signature-hole__time" hidden>
+                  <label for="signature-hole-time">Tempo de detonação do furo de assinatura (ms)</label>
+                  <input id="signature-hole-time" name="signatureHoleTime" type="text" inputmode="numeric" autocomplete="off" placeholder="Ex.: 1050" aria-describedby="signature-hole-time-hint signature-hole-time-error">
+                  <p id="signature-hole-time-hint" class="field-help"></p>
+                  <p id="signature-hole-time-error" class="field-error" role="alert" hidden></p>
+                </div>
               </div>
             </fieldset>
           </div>
@@ -238,8 +244,8 @@
   <script src="./brex.js?v=20261029-brex"></script>
   <script src="./brex-import.js?v=20261109-brex-auto"></script>
   <script src="./elevation.js?v=20261110-signature-rule"></script>
-  <script src="./signature-hole.js?v=20261210-summary-signature"></script>
+  <script src="./signature-hole.js?v=20261214-signature-time"></script>
   <script src="./stemming.js?v=20261110-signature-rule"></script>
-  <script src="./app.js?v=20261210-summary-signature"></script>
+  <script src="./app.js?v=20261214-signature-time"></script>
 </body>
 </html>

@@ -22,7 +22,7 @@ Gerar um Excel de plano de fogo realizado a partir dos arquivos operacionais PP,
 - IDs numéricos presentes em linhas de teste, detonadores ou eventos como `TestDetsResult` não são IDs de plano e não podem nomear a saída.
 - O `Config Final.csv` é a fonte autoritativa dos furos realizados: todo `Number` presente nele entra na saída, mesmo que o mesmo ID esteja com `eliminated == 1` no `Projeto Completo.csv`. A configuração `business.include_eliminated` fica `true` por padrão; somente uma configuração explícita como `false` pode excluir esses registros, e a quantidade excluída deve permanecer auditável.
 - O campo `eliminated` é tratado como opcional no arquivo de projeto; quando ausente, a validação não bloqueia a execução.
-- `DetonatingTime` vazio, não numérico, negativo (incluindo `-1`) ou repetido é tratado como ausência. O sistema analisa a posição do furo na sequência ordenada por `Number`, usa os tempos válidos anterior e posterior como âncoras e gera uma sequência determinística de milissegundos inteiros, sempre sem repetir nenhum tempo na saída. Quando não houver espaço inteiro entre as âncoras, a sequência é estendida de forma determinística para preservar a unicidade.
+- `DetonatingTime` vazio, não numérico, negativo (incluindo `-1`) ou repetido é tratado como ausência. O sistema analisa a posição do furo na sequência ordenada por `Number`, usa os tempos válidos anterior e posterior como âncoras e gera uma sequência determinística de milissegundos inteiros, sempre sem repetir nenhum tempo na saída. Quando não houver espaço inteiro entre as âncoras, a sequência é estendida de forma determinística para preservar a unicidade. Exceção: o furo de assinatura sem tempo válido na entrada segue a seção "Furo de assinatura".
 - Quando a simulação de teste de tampão estiver habilitada, `tampao realizado` recebe uma variação determinística de até `0,12` para mais ou para menos e `tampao previsto` / `tampao realizado` são exportados com uma casa decimal.
 - Quando houver `cargas realizadas` zeradas, o fluxo deve redistribuir a carga mínima configurada (`business.charge_zero_fill_min_kg`) sem alterar o total de entrada e sem modificar o menor nem o maior valor positivo da coluna. Os zerados são espalhados pela regra da janela de furos vizinhos (abaixo), começando nessa carga mínima.
 - Quando `business.enforce_charge_total_target` estiver habilitado, o total final de `cargas realizadas` deve fechar exatamente em `business.charge_total_target_kg`, mesmo sem cargas zeradas, sem alterar o furo de menor carga nem o de maior carga e sem criar valores fora desses limites.
@@ -60,12 +60,14 @@ Sentido da regra: "preservado" significa não alterar valores por regras de ajus
 
 - Configuração: `business.signature_hole_id` em `config.yaml` (CLI e Flask) — ID do furo (`Number` do Config Final); vazio = sem furo de assinatura (padrão). No site, o bloco "Furo de assinatura" (em "Opções de saída") tem o checkbox "Plano teve furo de assinatura?" e o campo "ID do furo de assinatura", que aceita digitação e oferece os `Number` do Config Final anexado. O valor padrão do site é o espelho `signatureHoleId` em `public/config.js` (vazio).
 - Sem o checkbox marcado (ou com `signature_hole_id` vazio), o resultado é idêntico ao comportamento sem a regra.
+- Tempo manual: `business.signature_hole_time_ms` em `config.yaml` (CLI e Flask), inteiro maior ou igual a 0, em milissegundos; vazio = não informado (padrão). É usado somente quando a entrada do furo não tem tempo válido.
+- Rótulo do tempo ausente: `business.signature_hole_time_missing_label` (padrão `Não informado`), espelhado em `public/config.js` como `signatureHoleTimeMissingLabel`.
 
 Validação (bloqueante, com mensagem explícita; nunca silenciosa):
 - O ID deve conter somente dígitos (`Number` inteiro). Vazio, texto ou decimal é recusado.
 - O ID deve existir no plano processado (Config Final, após `business.include_eliminated`). Ausente: erro.
 - O ID deve aparecer uma única vez no Config Final. Repetido: erro.
-- Tempo de detonação: o furo recebe o mesmo arredondamento para inteiro dos demais. Como o tempo não pode ser imputado para ele, o furo precisa de tempo válido na entrada: vazio, negativo ou repetido de um furo anterior bloqueia. Um furo posterior com o mesmo tempo é imputado normalmente.
+- Tempo manual (campo "Tempo de detonação do furo de assinatura (ms)" no site; `business.signature_hole_time_ms` na CLI): inteiro maior ou igual a 0, em milissegundos. Texto, decimal ou negativo bloqueia, e o mesmo vale para valor repetido de um furo anterior; a mensagem aparece no próprio campo. Vazio não bloqueia (vale "Não informado").
 - No site, o furo de assinatura não pode ser o furo de menor carga informado no bloco de carga-alvo (a carga dele não recebe ajuste).
 
 Carga e tampão (sem ajuste de valor):
@@ -74,18 +76,21 @@ Carga e tampão (sem ajuste de valor):
 
 Formatação, conversões e cota (regra normal dos demais furos):
 - `diametro`: convertido de metros para polegadas quando menor que 1 (0,127 m vira 5), como nos demais furos.
-- `tempo detonacao (ms)`: inteiro, com a mesma regra de unicidade; sem imputação (ver validação).
+- `tempo detonacao (ms)`: inteiro, com a mesma regra de unicidade; sem imputação. Com tempo válido na entrada, o valor não muda. Sem tempo válido na entrada (vazio, negativo ou repetido de um furo anterior), a geração não é bloqueada:
+  - se houver tempo manual válido, a célula recebe esse valor, com arredondamento normal, e o furo passa a ser âncora da sequência dos demais;
+  - se não houver tempo manual, a célula recebe o rótulo `business.signature_hole_time_missing_label` ("Não informado"), e o furo fica fora da sequência de imputação: não é âncora nem é imputado. Os furos vizinhos são imputados como se ele não existisse na sequência.
+  - Um furo posterior com o mesmo tempo é imputado normalmente.
 - `Z (crest)` e `Z (toe)`: cota do Config Final quando é cota (faixa `business.elevation_plausible_*`); Z (toe) do Config Final quando o Z (crest) veio dele e o Z_Toe é cota. Para este furo não há substituição pelo Plano de Perfuração nem cálculo de Z (toe) pela geometria, porque são alterações de valor. Sem cota válida, fica em branco com aviso.
 - Demais campos (X, Y, profundidade prevista e realizada, azimute, inclinação, subfuração e previstos): mesmo tratamento dos demais furos. Não há regra de ajuste de profundidade; o preenchimento a partir do Projeto Completo, quando o Config Final não traz o valor, segue a regra normal.
 
 Demais furos:
 - Seguem as regras atuais (carga zerada, alvo de carga, tampão simulado, tempos imputados, diâmetro convertido, cota pelo plano).
 
-Avisos e registro: a CLI registra no log o furo de assinatura; o site mostra o furo nos detalhes do resultado e no log local de erro. Os avisos de cota do furo aparecem na lista de avisos.
+Avisos e registro: a CLI registra no log o furo de assinatura; o site mostra o furo nos detalhes do resultado e no log local de erro. Os avisos de cota do furo aparecem na lista de avisos. A execução registra o estado do tempo do furo: `entrada`, `manual (X ms)` ou `Não informado`. Com `Não informado`, a lista de avisos recebe um aviso não bloqueante.
 
 Coluna no Resumo: a regra vale quando o plano tem furo de assinatura (ID informado e validado). Nesse caso, a aba `Resumo` ganha a quarta coluna, com o nome em `business.summary_signature_column_name` (padrão `Furo de assinatura`) e o `id` do furo como inteiro, igual à coluna `id` de `Dados dos Furos`. Sem furo de assinatura, a aba `Resumo` tem somente `Plano`, `Data` e `Hora`.
 
-Implementação: `src/pfr/validation.py` (`parse_signature_hole_id`, `validate_signature_hole`), `src/pfr/processing.py` (`build_output_frame`), `src/pfr/elevation.py` (`resolve_elevations`, parâmetro `preserved`); no site, `public/signature-hole.js` (ID e tempo), `public/charge.js` (`distributeCharges` e `redistributeZeroCharges` com `fixedIndexes`), `public/stemming.js` (`applyVariation` com `preservedIndexes`), `public/elevation.js` (`hole.preserved`) e `public/app.js` (`buildRows`). Testes: `tests/test_signature_hole.py`, `tests/test_signature_hole.js`, `tests/test_browser_config.py`, `tests/test_frontend.js`.
+Implementação: `src/pfr/validation.py` (`parse_signature_hole_id`, `validate_signature_hole`, `resolve_signature_time`), `src/pfr/processing.py` (`build_output_frame`), `src/pfr/elevation.py` (`resolve_elevations`, parâmetro `preserved`); no site, `public/signature-hole.js` (ID e tempo: `resolveTime`, `parseManualTime`), `public/index.html` (campo `#signature-hole-time`), `public/charge.js` (`distributeCharges` e `redistributeZeroCharges` com `fixedIndexes`), `public/stemming.js` (`applyVariation` com `preservedIndexes`), `public/elevation.js` (`hole.preserved`) e `public/app.js` (`buildRows`). Testes: `tests/test_signature_hole.py`, `tests/test_signature_hole.js`, `tests/test_browser_config.py`, `tests/test_frontend.js`.
 
 ## Validação
 - Verificar existência dos arquivos obrigatórios.
@@ -94,7 +99,7 @@ Implementação: `src/pfr/validation.py` (`parse_signature_hole_id`, `validate_s
 - Se houver cargas zeradas, exigir `business.charge_total_target_kg` e aplicar a redistribuição configurada sem alterar os extremos da coluna.
 - Se `business.enforce_charge_total_target` estiver habilitado, exigir ao menos 3 furos com carga válida e abortar com erro claro quando o fechamento ao total alvo não puder ser feito preservando os extremos.
 - No site, rejeitar alvo ausente, não numérico ou menor/igual a zero; rejeitar carga mínima ausente, não numérica ou menor/igual a zero; rejeitar ID de furo vazio, inexistente ou duplicado; rejeitar ID que pertença ao grupo de máximos originais; rejeitar mínimo acima da maior carga da planilha e alvos que não possam ser distribuídos entre os limites preservados, com mensagem clara antes do download.
-- Validar que todos os tempos de detonação exportados sejam inteiros, não negativos, preenchidos e únicos.
+- Validar que todos os tempos de detonação exportados sejam inteiros, não negativos, preenchidos e únicos. Exceção: a célula do furo de assinatura pode conter "Não informado" somente quando esse furo não tem tempo válido na entrada nem tempo manual; nos demais furos, a regra continua valendo.
 - Abortar com erro claro se algo crítico faltar. No modo automático, o HISTO e um evento `[Fire]` identificável são obrigatórios. No modo forçado, o HISTO pode ser omitido somente quando o usuário informar a data e o horário locais do desmonte; o ID do plano é resolvido pela ordem da seção "ID textual e ordem de resolução (site)", e nenhum dos três é substituído pela data do computador.
 - A aba `Resumo` do Excel deve conter as colunas `Plano`, `Data` e `Hora`, com uma linha de valores; e, quando houver furo de assinatura, a coluna `Furo de assinatura` com o id do furo (inteiro, igual à coluna `id` de `Dados dos Furos`).
 - No site, os cabeçalhos das colunas obrigatórias são reconhecidos sem diferenciar caixa, acentos, espaços e separadores (ex.: `number` → `Number`, `z toe` → `Z_Toe`). Um cabeçalho só é ajustado quando a variação casa com uma única coluna conhecida e a coluna exata ainda não existe na tabela; cada ajuste aparece como aviso no resultado. Aliases já existentes (ex.: `Angle (º)`) são aplicados sem aviso.

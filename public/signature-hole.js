@@ -1,6 +1,7 @@
 (function attachSignatureHole(root) {
   'use strict';
-  // Furo de assinatura: validação do ID e do tempo de detonação do furo. Módulo puro (sem DOM).
+  // Furo de assinatura: validação do ID e resolução do tempo de detonação do furo (entrada, manual ou "Não informado").
+  // Módulo puro (sem DOM).
   // Regras em SPEC.md, seção "Furo de assinatura"; espelho em src/pfr/validation.py (validate_signature_hole).
 
   function coded(code, message) {
@@ -40,23 +41,49 @@
     return indexes[0];
   }
 
-  // Tempo do furo de assinatura: recebe o mesmo arredondamento para inteiro dos demais furos, mas não pode ser
-  // imputado. Por isso precisa de tempo válido (não vazio nem negativo) e não pode repetir o tempo de um furo
-  // anterior (a sequência mantém a primeira ocorrência e imputa as seguintes). `rawTimes` tem números ou null.
-  function validateTime(rawTimes, index, holeId) {
-    const raw = rawTimes[index];
-    const message = `O furo de assinatura ${holeId} não tem tempo de detonação válido na entrada: vazio, negativo ou repetido ` +
-      'de um furo anterior. O tempo não pode ser imputado para o furo de assinatura; corrija o Config Final.';
-    if (raw === null || raw === undefined || raw < 0) {
-      throw coded('SIGNATURE_HOLE_TIME', message);
-    }
-    const normalized = Math.round(raw);
-    const repeatedBefore = rawTimes.slice(0, index).some(value => (
-      value !== null && value !== undefined && value >= 0 && Math.round(value) === normalized
+  // Tempo já válido na entrada do furo: não vazio, não negativo e sem repetir o tempo de um furo anterior (a sequência
+  // mantém a primeira ocorrência). `rawTimes` tem números ou null. Repetir de um furo anterior não é válido.
+  function sameTimeBefore(rawTimes, index, value) {
+    return rawTimes.slice(0, index).some(earlier => (
+      earlier !== null && earlier !== undefined && earlier >= 0 && Math.round(earlier) === value
     ));
-    if (repeatedBefore) {
-      throw coded('SIGNATURE_HOLE_TIME', message);
+  }
+
+  function isUsableTime(rawTimes, index) {
+    const raw = rawTimes[index];
+    if (raw === null || raw === undefined || raw < 0) return false;
+    return !sameTimeBefore(rawTimes, index, Math.round(raw));
+  }
+
+  // Tempo manual (ms) digitado no site quando a entrada não tem tempo válido. Somente inteiro sem sinal; vazio = null.
+  function parseManualTime(raw) {
+    const text = String(raw ?? '').trim();
+    if (!text) return null;
+    if (!/^\d+$/.test(text)) {
+      throw coded('SIGNATURE_HOLE_TIME_INPUT', `O tempo do furo de assinatura deve ser um número inteiro de milissegundos, sem sinal (ex.: 1050). Valor informado: "${text}".`);
     }
+    return Number(text);
+  }
+
+  // Tempo do furo de assinatura (não pode ser imputado). Ordem: (1) tempo usável na entrada vale, arredondado para
+  // inteiro como os demais furos; (2) sem ele, o tempo manual vale, desde que não repita o de um furo anterior;
+  // (3) sem os dois, status 'not-informed': o furo fica fora da sequência de imputação e a célula recebe o rótulo
+  // "Não informado". `needsManual` indica quando o site deve mostrar o campo de tempo manual.
+  function resolveTime(rawTimes, index, holeId, manualTime = null) {
+    if (isUsableTime(rawTimes, index)) {
+      return { status: 'entrada', value: Math.round(rawTimes[index]), needsManual: false };
+    }
+    if (manualTime === null || manualTime === undefined) {
+      return { status: 'not-informed', value: null, needsManual: true };
+    }
+    const value = Math.round(manualTime);
+    if (sameTimeBefore(rawTimes, index, value)) {
+      throw coded(
+        'SIGNATURE_HOLE_TIME_REPEATED',
+        `O tempo manual ${value} ms do furo de assinatura ${holeId} repete o tempo de um furo anterior. Informe outro tempo.`
+      );
+    }
+    return { status: 'manual', value, needsManual: true };
   }
 
   // Linhas da aba Resumo (array de arrays). Sem furo de assinatura: Plano, Data, Hora. Com furo: uma coluna extra
@@ -76,5 +103,5 @@
     return [['Plano', 'Data', 'Hora', header], [...base, holeId]];
   }
 
-  root.OpenBlastSignatureHole = { parseHoleId, findHoleIndex, validateTime, summaryRows };
+  root.OpenBlastSignatureHole = { parseHoleId, findHoleIndex, isUsableTime, parseManualTime, resolveTime, summaryRows };
 })(typeof window !== 'undefined' ? window : globalThis);

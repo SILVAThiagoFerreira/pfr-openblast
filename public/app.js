@@ -31,6 +31,10 @@ const signatureSettings = document.querySelector('#signature-hole-settings');
 const signatureInput = document.querySelector('#signature-hole-id');
 const signatureError = document.querySelector('#signature-hole-error');
 const signatureOptionsList = document.querySelector('#signature-hole-options');
+const signatureTimeField = document.querySelector('#signature-hole-time-field');
+const signatureTimeInput = document.querySelector('#signature-hole-time');
+const signatureTimeHint = document.querySelector('#signature-hole-time-hint');
+const signatureTimeError = document.querySelector('#signature-hole-time-error');
 let attachedFiles = [];
 let chargeSuggestionToken = 0;
 let chargeSuggestionValues = null;
@@ -140,7 +144,8 @@ function makeClientLog(error, options = {}) {
   const fireTime = options.manualFireTime || '-';
   const history = options.histoMissing ? 'não anexado' : 'anexado ou não identificado';
   const signature = options.signatureHole || '-';
-  return `OPENBLAST - LOG DE ERRO\nData: ${new Date().toISOString()}\nModo: processamento online\nConversão de horário: ${offset}\nIdentificação informada: ${identity}\nData local informada: ${fireDate}\nHorário local informado: ${fireTime}\nHistorial da BMO: ${history}\nFuro de assinatura informado: ${signature}\nExecução forçada: ${options.force ? 'sim' : 'não'}\nArquivos selecionados:\n${files}\n\nErro:\n${error?.stack || error?.message || error}\n`;
+  const signatureTime = options.signatureTime || '-';
+  return `OPENBLAST - LOG DE ERRO\nData: ${new Date().toISOString()}\nModo: processamento online\nConversão de horário: ${offset}\nIdentificação informada: ${identity}\nData local informada: ${fireDate}\nHorário local informado: ${fireTime}\nHistorial da BMO: ${history}\nFuro de assinatura informado: ${signature}\nTempo manual do furo de assinatura informado: ${signatureTime}\nExecução forçada: ${options.force ? 'sim' : 'não'}\nArquivos selecionados:\n${files}\n\nErro:\n${error?.stack || error?.message || error}\n`;
 }
 
 function setProgress(value, label) {
@@ -342,11 +347,39 @@ function setSignatureError(message = '') {
   signatureInput.setAttribute('aria-invalid', message ? 'true' : 'false');
 }
 
+function setSignatureTimeError(message = '') {
+  if (!signatureTimeError || !signatureTimeInput) return;
+  signatureTimeError.textContent = message;
+  signatureTimeError.hidden = !message;
+  signatureTimeInput.setAttribute('aria-invalid', message ? 'true' : 'false');
+}
+
+// Campo do tempo manual: aparece só quando a entrada do furo de assinatura não tem tempo válido (ver generateLocally).
+// Sem signatureTime (ou sem necessidade), o campo fica oculto e vazio.
+function setSignatureTimeField(signatureTime = null) {
+  if (!signatureTimeField) return;
+  const visible = Boolean(signatureTime?.needsManual);
+  signatureTimeField.hidden = !visible;
+  setSignatureTimeError();
+  if (!visible) {
+    signatureTimeInput.value = '';
+    signatureTimeHint.textContent = '';
+    return;
+  }
+  signatureTimeHint.textContent = signatureTime.status === 'manual'
+    ? `Tempo manual em uso: ${signatureTime.value} ms. A entrada do furo ${signatureTime.holeId} não tem tempo válido.`
+    : `O furo de assinatura ${signatureTime.holeId} não tem tempo de detonação válido na entrada (vazio, negativo ou repetido de um furo anterior). ` +
+      `Informe o tempo em milissegundos para usá-lo. Se deixar vazio, a célula do tempo sai como "${BUSINESS.signatureHoleTimeMissingLabel}".`;
+}
+
 function syncSignatureControls() {
   const enabled = signatureToggle.checked;
   signatureSettings.hidden = !enabled;
   signatureSettings.setAttribute('aria-hidden', String(!enabled));
-  if (!enabled) setSignatureError();
+  if (!enabled) {
+    setSignatureError();
+    setSignatureTimeField(null);
+  }
 }
 
 function setSignatureOptions(rows) {
@@ -363,20 +396,48 @@ function setSignatureOptions(rows) {
 function readSignatureHole() {
   if (!signatureToggle.checked) {
     setSignatureError();
-    return { enabled: false, holeId: null };
+    return { enabled: false, holeId: null, manualTime: null };
   }
+  let holeId;
   try {
-    const holeId = window.OpenBlastSignatureHole.parseHoleId(signatureInput.value);
+    holeId = window.OpenBlastSignatureHole.parseHoleId(signatureInput.value);
     setSignatureError();
-    return { enabled: true, holeId };
   } catch (error) {
     setSignatureError(error.message);
+    throw error;
+  }
+  return { enabled: true, holeId, manualTime: readSignatureManualTime() };
+}
+
+// Tempo manual só é lido com o campo visível (a entrada do furo não tem tempo válido). Vazio = null (não informado).
+function readSignatureManualTime() {
+  if (!signatureTimeField || signatureTimeField.hidden) return null;
+  try {
+    const manualTime = window.OpenBlastSignatureHole.parseManualTime(signatureTimeInput.value);
+    setSignatureTimeError();
+    return manualTime;
+  } catch (error) {
+    setSignatureTimeError(error.message);
     throw error;
   }
 }
 
 function signatureLogValue() {
   return signatureToggle?.checked ? (signatureInput?.value.trim() || '(vazio)') : '-';
+}
+
+function signatureTimeLogValue() {
+  return signatureTimeField && !signatureTimeField.hidden ? (signatureTimeInput.value.trim() || '(vazio)') : '-';
+}
+
+// Erros do tempo manual (campo próprio do furo de assinatura; ver signature-hole.js).
+const TIME_ERROR_CODES = ['SIGNATURE_HOLE_TIME_INPUT', 'SIGNATURE_HOLE_TIME_REPEATED'];
+
+// Rótulo do tempo do furo de assinatura no resultado: entrada, manual ou "Não informado".
+function describeSignatureTime(signatureTime) {
+  if (signatureTime.status === 'manual') return `Informado pelo usuário (${signatureTime.value} ms)`;
+  if (signatureTime.status === 'not-informed') return BUSINESS.signatureHoleTimeMissingLabel;
+  return 'Entrada (Config Final)';
 }
 
 function readTimezoneOffset() {
@@ -444,7 +505,12 @@ chargeMinimumHoleInput.addEventListener('input', () => {
 });
 syncChargeTargetControls();
 signatureToggle.addEventListener('change', syncSignatureControls);
-signatureInput.addEventListener('input', () => setSignatureError());
+// Trocar o ID invalida o tempo manual (ele era do furo anterior); o campo volta a aparecer só na próxima geração.
+signatureInput.addEventListener('input', () => {
+  setSignatureError();
+  setSignatureTimeField(null);
+});
+signatureTimeInput.addEventListener('input', () => setSignatureTimeError());
 // Valor inicial vindo de config.js (espelho de business.signature_hole_id); vazio = sem furo de assinatura.
 if (BUSINESS.signatureHoleId) {
   signatureToggle.checked = true;
@@ -609,7 +675,12 @@ function buildRows(projectRows, finalRows, event, chargeOptions = {}, designRows
   const preserved = new Set(signatureIndex >= 0 ? [signatureIndex] : []);
   const fixedIndexes = [...preserved];
   const rawTimes = merged.map(row => parseNumber(row.DetonatingTime));
-  if (signatureIndex >= 0) window.OpenBlastSignatureHole.validateTime(rawTimes, signatureIndex, numbers[signatureIndex]);
+  // Tempo do furo de assinatura (SPEC.md, "Furo de assinatura"): entrada válida, tempo manual ou "Não informado".
+  const signatureTime = signatureIndex >= 0
+    ? window.OpenBlastSignatureHole.resolveTime(rawTimes, signatureIndex, numbers[signatureIndex], signatureOptions.manualTime ?? null)
+    : null;
+  if (signatureTime?.status === 'manual') rawTimes[signatureIndex] = signatureTime.value;
+  const timeNotInformed = signatureTime?.status === 'not-informed';
   // Cota (Z): regra em elevation.js. Furo sem cota fica em branco e entra em aviso (sem erro silencioso).
   const elevation = window.OpenBlastElevation.resolveElevations(
     merged.map((row, index) => ({
@@ -625,9 +696,14 @@ function buildRows(projectRows, finalRows, event, chargeOptions = {}, designRows
       matchToleranceM: BUSINESS.elevationDesignMatchToleranceM
     }
   );
-  const times = window.OpenBlastTiming.fillMissingTimes(rawTimes).values;
-  // O tempo do furo recebe só o arredondamento para inteiro (nunca imputação).
-  if (signatureIndex >= 0 && times[signatureIndex] !== Math.round(rawTimes[signatureIndex])) {
+  // Furo de assinatura sem tempo fica fora da sequência de imputação: não é âncora nem é imputado; a célula recebe o rótulo.
+  const timingInput = timeNotInformed ? rawTimes.filter((_, index) => index !== signatureIndex) : rawTimes;
+  const imputedTimes = window.OpenBlastTiming.fillMissingTimes(timingInput).values;
+  const times = timeNotInformed
+    ? [...imputedTimes.slice(0, signatureIndex), BUSINESS.signatureHoleTimeMissingLabel, ...imputedTimes.slice(signatureIndex)]
+    : imputedTimes;
+  // O tempo do furo (entrada ou manual) recebe só o arredondamento para inteiro (nunca imputação).
+  if (signatureTime && !timeNotInformed && times[signatureIndex] !== signatureTime.value) {
     throw new Error('O tempo de detonação do furo de assinatura foi imputado; ele não pode ser alterado.');
   }
   const rawCharges = merged.map(row => parseNumber(row.InputedCharge));
@@ -720,7 +796,8 @@ function buildRows(projectRows, finalRows, event, chargeOptions = {}, designRows
       sourceFinalRows: finalRows.length,
       excludedRows: mergedCandidates.length - merged.length,
       elevationWarnings: elevation.warnings,
-      signatureHoleId: signatureIndex >= 0 ? numbers[signatureIndex] : null
+      signatureHoleId: signatureIndex >= 0 ? numbers[signatureIndex] : null,
+      signatureTime: signatureTime ? { ...signatureTime, holeId: numbers[signatureIndex] } : null
     };
   });
 }
@@ -827,9 +904,21 @@ async function generateLocally(files, chargeOptions = {}, timeOptions = {}, plan
   setProgress(62, 'Montando os dados dos furos...');
   const builtRows = await buildRows(projectRows, finalRows, event, chargeOptions, sources.designRows, signatureOptions);
   warnings.push(...builtRows.elevationWarnings, ...builtRows.chargeWarnings);
+  if (builtRows.signatureTime?.status === 'not-informed') {
+    warnings.push(
+      `Furo de assinatura ${builtRows.signatureHoleId}: sem tempo de detonação válido na entrada; a célula do tempo saiu como ` +
+      `"${BUSINESS.signatureHoleTimeMissingLabel}". Informe o tempo manualmente no campo do furo de assinatura e gere novamente, se quiser o tempo no Excel.`
+    );
+  }
   const data = builtRows.data;
   if (!data.length) throw new Error('A validação não encontrou furos válidos para exportar.');
-  const timing = data.map(row => row['tempo detonacao (ms)']);
+  // O rótulo "Não informado" só é aceito na linha do furo de assinatura sem tempo; nos demais furos ele bloqueia.
+  const notInformedLabel = BUSINESS.signatureHoleTimeMissingLabel;
+  const notInformedRows = data.filter(row => row['tempo detonacao (ms)'] === notInformedLabel);
+  if (notInformedRows.length > 1 || (notInformedRows.length === 1 && notInformedRows[0].id !== builtRows.signatureHoleId)) {
+    throw new Error('Há furos sem uma temporização inteira e não negativa após a simulação.');
+  }
+  const timing = data.map(row => row['tempo detonacao (ms)']).filter(value => value !== notInformedLabel);
   if (timing.some(value => !Number.isInteger(value) || value < 0)) throw new Error('Há furos sem uma temporização inteira e não negativa após a simulação.');
   if (new Set(timing).size !== timing.length) throw new Error('Há furos com temporização repetida após a simulação.');
   const chargeSummary = chargeOptions.enabled ? summarizeChargeDistribution(data, chargeOptions, builtRows.chargeMetadata) : null;
@@ -846,7 +935,8 @@ async function generateLocally(files, chargeOptions = {}, timeOptions = {}, plan
     chargeMinimum: chargeSummary?.minimum, chargeMinimumHoleId: chargeSummary?.minimumHoleId,
     chargeMaximum: chargeSummary?.maximum, chargeMaximumHoleId: chargeSummary?.maximumHoleId,
     chargeAtMinimumCount: builtRows.chargeAtMinimumCount,
-    signatureHoleId: builtRows.signatureHoleId
+    signatureHoleId: builtRows.signatureHoleId,
+    signatureTime: builtRows.signatureTime
   };
 }
 
@@ -874,6 +964,7 @@ async function runGeneration(force = false) {
     const chargeOptions = readChargeTarget();
     const signatureHole = readSignatureHole();
     const generated = await generateLocally(attachedFiles, chargeOptions, { timezoneOffset: readTimezoneOffset() }, generationOptions, signatureHole);
+    setSignatureTimeField(generated.signatureTime);
     setProgress(88, 'Gerando o arquivo Excel...');
     const filename = generated.fileName;
     const bytes = XLSX.write(generated.workbook, { bookType: 'xlsx', type: 'array' });
@@ -929,6 +1020,7 @@ async function runGeneration(force = false) {
     metricsData.push(['Fonte do horário', generated.event.timeSource === 'force-default' ? 'Fallback forçado (12:00:00)' : generated.event.timeSource === 'manual' ? 'Informado pelo usuário' : 'HISTO']);
     metricsData.push(['Execução', generated.event.forced ? 'Forçada' : 'Automática']);
     if (generated.signatureHoleId !== null && generated.signatureHoleId !== undefined) metricsData.push(['Furo de assinatura', generated.signatureHoleId]);
+    if (generated.signatureTime) metricsData.push(['Tempo do furo de assinatura', describeSignatureTime(generated.signatureTime)]);
     if (generated.event.planIdentity) metricsData.push(['ID / nome informado', generated.event.planIdentity]);
     if (generated.event.histoPlanId) metricsData.push(['ID no HISTO', generated.event.histoPlanId]);
     if (generated.chargeTargetApplied) {
@@ -946,7 +1038,10 @@ async function runGeneration(force = false) {
     const title = document.createElement('h3'); title.textContent = 'Não foi possível gerar o plano';
     const message = document.createElement('p'); message.textContent = error.message || String(error);
     result.append(title, message);
-    if (String(error.code || '').startsWith('SIGNATURE_HOLE')) {
+    if (TIME_ERROR_CODES.includes(error.code)) {
+      setSignatureTimeError(error.message);
+      signatureTimeInput?.focus();
+    } else if (String(error.code || '').startsWith('SIGNATURE_HOLE')) {
       setSignatureError(error.message);
       signatureInput?.focus();
     }
@@ -978,7 +1073,7 @@ async function runGeneration(force = false) {
       hint.textContent = 'Se a divergência for apenas o mês do ID, informe o plano acima e use o botão “Forçar execução”.';
       result.append(hint);
     }
-    addLogDownload(result, makeClientLog(error, { force, planIdentity, manualFireDate: manualFireDateInput?.value.trim() || '', manualFireTime: manualFireTimeInput?.value.trim() || '', histoMissing: error.histoMissing ?? generationOptions.histoMissing, signatureHole: signatureLogValue() })); statusText.textContent = 'Falha na validação local'; setProgress(100, 'A validação foi interrompida. Consulte o erro abaixo.');
+    addLogDownload(result, makeClientLog(error, { force, planIdentity, manualFireDate: manualFireDateInput?.value.trim() || '', manualFireTime: manualFireTimeInput?.value.trim() || '', histoMissing: error.histoMissing ?? generationOptions.histoMissing, signatureHole: signatureLogValue(), signatureTime: signatureTimeLogValue() })); statusText.textContent = 'Falha na validação local'; setProgress(100, 'A validação foi interrompida. Consulte o erro abaixo.');
   } finally { result.hidden = false; button.disabled = false; syncActionControls(); statusBox.classList.remove('busy'); result.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 }
 

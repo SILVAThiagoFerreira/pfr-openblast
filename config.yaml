@@ -104,6 +104,13 @@ business:
   # (comportamento padrão). Espelhado em public/config.js (signatureHoleId); tests/test_browser_config.py
   # verifica a igualdade.
   signature_hole_id: ""
+  # Tempo de detonação do furo de assinatura, em milissegundos (inteiro >= 0), usado só quando a entrada do furo não
+  # tem tempo válido (vazio, negativo ou repetido de um furo anterior). Vazio = não informado. Texto, decimal ou
+  # negativo bloqueia; repetido de um furo anterior também bloqueia (SPEC.md, "Furo de assinatura").
+  signature_hole_time_ms:
+  # Rótulo da célula "tempo detonacao (ms)" do furo de assinatura quando não há tempo válido (entrada nem manual).
+  # Só essa linha aceita o rótulo; a geração não é bloqueada. Espelhado em public/config.js (signatureHoleTimeMissingLabel).
+  signature_hole_time_missing_label: "Não informado"
 
 validation:
   required_design_columns:

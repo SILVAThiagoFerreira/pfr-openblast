@@ -14,7 +14,7 @@ from .export import export_workbook
 from .io import backup_inputs, read_design_table
 from .models import RunResult
 from .processing import build_output_frame, build_summary, extract_blast_datetime, extract_plan_id, load_final_frame, load_project_frame, merge_frames
-from .validation import check_design_columns, signature_hole_number, validate_output, validate_signature_hole, validate_sources
+from .validation import SIGNATURE_TIME_MISSING, charge_by_delay, check_design_columns, signature_hole_number, validate_output, validate_signature_hole, validate_sources
 
 
 def configure_logging(cfg: dict) -> logging.Logger:
@@ -90,7 +90,9 @@ def run(
             "A quantidade de furos exportados divergiu do Config Final: "
             f"{len(data)} de {len(final)}."
         )
-    validate_output(data, merged["r_explosive"], cfg)
+    # Só a linha do furo de assinatura sem tempo válido aceita o rótulo "não informado" (SPEC.md, "Furo de assinatura").
+    time_missing = signature_mask if merged.attrs.get("signature_time_state") == SIGNATURE_TIME_MISSING else pd.Series(False, index=merged.index)
+    validate_output(data, merged["r_explosive"], cfg, signature_time_missing=time_missing)
     logger.info(
         "Furos: Config Final=%s | exportados=%s | eliminated mantidos=%s | eliminated excluidos=%s",
         len(final),
@@ -112,6 +114,19 @@ def run(
             "conversoes, arredondamentos, tempo e cota seguem a regra normal",
             cfg["business"].get("signature_hole_id"),
         )
+    if summary_hole_number is not None:
+        logger.info(
+            "Furo de assinatura %s: tempo de detonacao = %s",
+            summary_hole_number,
+            merged.attrs.get("signature_time_description"),
+        )
+        if merged.attrs.get("signature_time_state") == SIGNATURE_TIME_MISSING:
+            logger.warning(
+                "Furo de assinatura %s: sem tempo de detonação válido na entrada; a célula do tempo saiu como \"%s\". "
+                "Informe o tempo manualmente (business.signature_hole_time_ms) e gere novamente, se quiser o tempo no Excel.",
+                summary_hole_number,
+                merged.attrs.get("signature_time_label"),
+            )
     summary = build_summary(
         plan_id,
         blast_date,
@@ -127,7 +142,7 @@ def run(
     export_workbook(output_path, data, summary, cfg)
 
     total_emulsion = float(pd.to_numeric(data["cargas realizadas"], errors="coerce").sum())
-    delay_groups = data.groupby("tempo detonacao (ms)")["cargas realizadas"].apply(lambda s: pd.to_numeric(s, errors="coerce").sum())
+    delay_groups = charge_by_delay(data, time_missing)
     max_charge_per_delay = float(delay_groups.max())
     max_charge_delay_ms = float(delay_groups.idxmax())
 

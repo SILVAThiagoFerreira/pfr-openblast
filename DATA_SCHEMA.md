@@ -32,7 +32,7 @@ Campos principais:
 - `Subdrilling` float
 - `Angle` float
 - `Azimuth` float
-- `DetonatingTime` float na entrada; vazio, não numérico, negativo (inclusive `-1`) e repetição posterior são tratados como ausência. Na saída, é inteiro, não negativo e único por furo, preenchido por sequência determinística baseada na ordem de `Number` e nas âncoras vizinhas.
+- `DetonatingTime` float na entrada; vazio, não numérico, negativo (inclusive `-1`) e repetição posterior são tratados como ausência. Na saída, é inteiro, não negativo e único por furo, preenchido por sequência determinística baseada na ordem de `Number` e nas âncoras vizinhas. Exceção: a célula do furo de assinatura pode conter o texto `Não informado` (ver "Furo de assinatura").
 - `InputedCharge` float
 - `eliminated` integer, optional
 
@@ -67,7 +67,7 @@ Nome da coluna do furo na aba `Resumo`: `business.summary_signature_column_name`
 Regra de valor e formato em `Dados dos Furos` para o furo de assinatura (SPEC.md, "Furo de assinatura"): sem ajuste de valor em carga e tampão; formato, conversões e cota seguem a regra normal.
 - `cargas realizadas` = `InputedCharge` do Config Final, sem ajuste de valor (redistribuição, carga-alvo, fechamento de total).
 - `tampao realizado` = `Stemming` do Config Final, sem variação simulada; uma casa decimal (formato normal).
-- `tempo detonacao (ms)` = `DetonatingTime` do Config Final arredondado para inteiro (formato normal). Não é imputado: o furo precisa de tempo válido na entrada (vazio, negativo ou repetido de um furo anterior bloqueia).
+- `tempo detonacao (ms)` = `DetonatingTime` do Config Final arredondado para inteiro (formato normal). Não é imputado. Sem tempo válido na entrada (vazio, negativo ou repetido de um furo anterior), a célula recebe o tempo manual válido (`business.signature_hole_time_ms` na CLI, ou o campo do site), como inteiro maior ou igual a 0; sem ele, recebe o texto `Não informado` (`business.signature_hole_time_missing_label`), e o furo fica fora da sequência de imputação. Tempo manual inválido ou repetido de um furo anterior bloqueia a geração.
 - `diametro` = `Diameter` do Config Final convertido para polegadas quando menor que 1 (formato normal: 0,127 m vira 5).
 - `Z (crest)` = `Z` do Config Final quando é cota; `Z (toe)` = `Z_Toe` do Config Final quando o Z (crest) é cota e o Z_Toe também é. Sem substituição pelo Plano de Perfuração e sem cálculo de Z (toe).
 - Demais colunas (`cargas previstas`, `tampao previsto`, `profundidade prevista/realizada`, `azimute`, `inclinacao`, `subfuracao`, `x`, `y`): formato e regra normal.
@@ -142,6 +142,8 @@ A aba `Resumo` contém as colunas `Plano`, `Data` e `Hora` e uma linha de dados.
 
 Colunas principais em `Dados dos Furos`:
 - `Data`, `Horario`, `Plano`, `Tipo`, `id`, `y`, `x`, `Z (crest)`, `Z (toe)`, `profundidade prevista`, `profundidade realizada`, `azimute`, `inclinacao`, `cargas previstas`, `cargas realizadas`, `tampao previsto`, `tampao realizado`, `subfuracao`, `diametro`, `tempo detonacao (ms)`
+
+Tipo de `tempo detonacao (ms)`: inteiro ou texto `Não informado` (somente no furo de assinatura sem tempo válido na entrada e sem tempo manual). Nos demais furos, inteiro, não negativo e único.
 
 ## Metadados de identificação
 IDs de plano podem aparecer como `PP370626`, `PP0370626` ou com separadores. A composição é `PLANO;MÊS;ANO`: os quatro últimos dígitos são mês e ano, e o trecho anterior é o plano. Para comparação, o prefixo e os separadores são removidos, zeros à esquerda do plano são ignorados, o ano deve ser igual e o mês é ignorado para permitir detonação em mês posterior ou anterior ao mês de emissão. A forma encontrada no HISTO é mantida como o ID do evento na saída. Se houver múltiplos blocos compatíveis, o mês coincidente tem prioridade; sem desempate único, a validação falha por ambiguidade.

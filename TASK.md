@@ -161,3 +161,17 @@ Motivo: quando o plano tem furo de assinatura, a aba `Resumo` do Excel deve iden
 - Configuração nova: `business.summary_signature_column_name` (padrão `Furo de assinatura`) em `config.yaml`; espelho `summarySignatureColumnName` em `public/config.js`.
 - Documentação atualizada: `SPEC.md` (Validação e "Furo de assinatura"), `DATA_SCHEMA.md` (Furo de assinatura e Saída Excel), `PIPELINE.md` (passo 19), `README.md` (Resumo e "Furo de assinatura"), `docs/DOCUMENTACAO_FLUXO_PLANO_REALIZADO.md` e `docs/INPUTS_PRODUCAO_REALIZADO.md`.
 - Implementação e testes do código (`src/pfr/`, `public/`, `docs/`, `tests/`) não fazem parte desta entrada; esta registra a regra documentada.
+
+## Atualização (2026-12-14): tempo do furo de assinatura sem tempo válido
+Motivo: o furo de assinatura sem tempo de detonação válido na entrada (vazio, negativo ou repetido de um furo anterior) bloqueava a geração. Passa a não bloquear a geração.
+Estado: concluído.
+
+- Implementado: campo manual de tempo do furo de assinatura e rótulo "Não informado" (site e CLI).
+- Sem tempo válido na entrada e sem tempo manual, a célula `tempo detonacao (ms)` recebe o rótulo `business.signature_hole_time_missing_label` (padrão "Não informado"), e a geração segue com aviso não bloqueante. Esse furo fica fora da sequência de imputação: não é âncora nem é imputado.
+- Campo "Tempo de detonação do furo de assinatura (ms)" (`#signature-hole-time` no site): aparece somente nesse caso e some ao desmarcar o checkbox ou trocar o ID. Inteiro maior ou igual a 0. Válido: usado como tempo do furo, com arredondamento normal e como âncora. Inválido ou repetido de um furo anterior: bloqueia com mensagem no próprio campo. Vazio: vale "Não informado".
+- CLI: `business.signature_hole_time_ms` em `config.yaml` (vazio por padrão), usado somente quando a entrada do furo não tem tempo válido.
+- Validação de saída: "Não informado" é aceito somente na linha desse furo de assinatura; nos demais furos, tempo ausente, negativo ou repetido continua bloqueando.
+- Log e métricas: a execução registra o estado do tempo (`entrada`, `manual (X ms)` ou `Não informado`); com "Não informado", aparece aviso não bloqueante na lista de avisos.
+- Furo com tempo válido na entrada: sem mudança; o campo manual não aparece.
+- Documentação: `SPEC.md` ("Furo de assinatura", "Validação"), `PIPELINE.md` (passos 12 e 20 e "Furo de assinatura (passos)"), `DATA_SCHEMA.md` ("Furo de assinatura", "Dados dos Furos"), `README.md` ("Furo de assinatura" e configuração).
+- Testes: `tests/test_signature_hole.py`, `tests/test_signature_hole.js`, `tests/test_browser_config.py`, `tests/test_frontend.js`.

@@ -46,6 +46,9 @@ window.PFR_BROWSER_CONFIG = {
     signatureHoleId: '',
     // Aba Resumo: cabeçalho da coluna extra com o ID do furo de assinatura (espelho de
     // business.summary_signature_column_name; a coluna só existe quando há furo de assinatura).
-    summarySignatureColumnName: 'Furo de assinatura'
+    summarySignatureColumnName: 'Furo de assinatura',
+    // Tempo do furo de assinatura sem tempo válido (entrada e manual): rótulo da célula do tempo (espelho de
+    // business.signature_hole_time_missing_label; tests/test_browser_config.py verifica a igualdade).
+    signatureHoleTimeMissingLabel: 'Não informado'
   }
 };

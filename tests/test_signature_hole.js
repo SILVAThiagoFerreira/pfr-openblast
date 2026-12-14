@@ -18,6 +18,8 @@ const { applyVariation } = loadModule('public/stemming.js', { crypto: globalThis
 const elevation = loadModule('public/elevation.js').OpenBlastElevation;
 const configWindow = loadModule('public/config.js').PFR_BROWSER_CONFIG;
 
+// Objetos criados dentro do vm têm outro protótipo; JSON normaliza para comparar só o conteúdo.
+const plain = value => JSON.parse(JSON.stringify(value));
 const total = values => values.reduce((sum, value) => sum + value, 0);
 const near = (actual, expected, tolerance = 1e-6) => assert.ok(
   Math.abs(actual - expected) <= tolerance,
@@ -44,15 +46,36 @@ assert.equal(signature.findHoleIndex([10, 20, 30], 20), 1);
 throwsCode(() => signature.findHoleIndex([10, 20, 30], 99), 'SIGNATURE_HOLE_NOT_FOUND', /99 não foi encontrado no plano realizado/);
 throwsCode(() => signature.findHoleIndex([10, 20, 20], 20), 'SIGNATURE_HOLE_DUPLICATED', /aparece mais de uma vez/);
 
-// 3) Tempo do furo: mesmo arredondamento para inteiro dos demais, mas sem imputação. Vazio ou negativo bloqueia;
-// repetir o tempo de um furo anterior bloqueia (a sequência mantém a primeira ocorrência).
-assert.doesNotThrow(() => signature.validateTime([1000, 1100, 1200], 1, 2));
-assert.doesNotThrow(() => signature.validateTime([1049.6, 1000], 0, 2), 'arredondamento para inteiro é formato normal');
-assert.doesNotThrow(() => signature.validateTime([1000, 1000, 1200], 0, 2), 'duplicata posterior é imputada nos outros furos');
-throwsCode(() => signature.validateTime([1000, null, 1200], 1, 2), 'SIGNATURE_HOLE_TIME', /tempo de detonação válido/);
-throwsCode(() => signature.validateTime([1000, -1, 1200], 1, 2), 'SIGNATURE_HOLE_TIME');
-throwsCode(() => signature.validateTime([1000, 1000, 1200], 1, 2), 'SIGNATURE_HOLE_TIME');
-throwsCode(() => signature.validateTime([1000, 1000.4, 1200], 1, 2), 'SIGNATURE_HOLE_TIME');
+// 3) Tempo do furo (não imputável). Com tempo usável na entrada, ele vale, arredondado como os demais.
+// Vazio, negativo ou repetido de um furo anterior não bloqueia mais: sem tempo manual, o status é 'not-informed'
+// (célula "Não informado"). Com tempo manual, ele vale, desde que não repita o de um furo anterior.
+assert.deepEqual(plain(signature.resolveTime([1000, 1100, 1200], 1, 2)), { status: 'entrada', value: 1100, needsManual: false });
+assert.deepEqual(plain(signature.resolveTime([1049.6, 1000], 0, 2)), { status: 'entrada', value: 1050, needsManual: false }, 'arredondamento para inteiro é formato normal');
+assert.deepEqual(plain(signature.resolveTime([1000, 1000, 1200], 0, 2)), { status: 'entrada', value: 1000, needsManual: false }, 'duplicata posterior é imputada nos outros furos');
+assert.deepEqual(plain(signature.resolveTime([1000, null, 1200], 1, 2)), { status: 'not-informed', value: null, needsManual: true });
+assert.deepEqual(plain(signature.resolveTime([1000, -1, 1200], 1, 2)), { status: 'not-informed', value: null, needsManual: true });
+assert.deepEqual(plain(signature.resolveTime([1000, 1000, 1200], 1, 2)), { status: 'not-informed', value: null, needsManual: true }, 'repetido de furo anterior');
+assert.deepEqual(plain(signature.resolveTime([1000, null, 1200], 1, 2, 1500)), { status: 'manual', value: 1500, needsManual: true });
+assert.deepEqual(plain(signature.resolveTime([1000, 1100, 1200], 1, 2, 1500)), { status: 'entrada', value: 1100, needsManual: false }, 'manual só vale sem tempo usável');
+assert.deepEqual(plain(signature.resolveTime([1000, null, 1200], 1, 2, 1250.4)), { status: 'manual', value: 1250, needsManual: true }, 'manual é arredondado para inteiro');
+assert.deepEqual(plain(signature.resolveTime([1000, null, 1200], 1, 2, 0)), { status: 'manual', value: 0, needsManual: true }, 'zero é tempo válido');
+// Manual repetido de furo anterior (mesma regra da entrada): erro explícito, código próprio para o campo do tempo.
+throwsCode(() => signature.resolveTime([1000, null, 1200], 1, 2, 1000), 'SIGNATURE_HOLE_TIME_REPEATED', /repete o tempo de um furo anterior/);
+throwsCode(() => signature.resolveTime([1000, null, 1200], 1, 2, 999.6), 'SIGNATURE_HOLE_TIME_REPEATED');
+// Manual: somente inteiro sem sinal; vazio = não informado (null); texto, decimal e negativo são recusados.
+assert.equal(signature.parseManualTime(''), null);
+assert.equal(signature.parseManualTime('   '), null);
+assert.equal(signature.parseManualTime(' 1050 '), 1050);
+assert.equal(signature.parseManualTime('0'), 0);
+throwsCode(() => signature.parseManualTime('abc'), 'SIGNATURE_HOLE_TIME_INPUT', /número inteiro de milissegundos/);
+throwsCode(() => signature.parseManualTime('12.5'), 'SIGNATURE_HOLE_TIME_INPUT');
+throwsCode(() => signature.parseManualTime('-3'), 'SIGNATURE_HOLE_TIME_INPUT');
+// Entrada usável: isUsableTime distingue vazio, negativo e repetido.
+assert.equal(signature.isUsableTime([1000, 1100], 1), true);
+assert.equal(signature.isUsableTime([1000, 1000], 1), false);
+assert.equal(signature.isUsableTime([1000, null], 1), false);
+assert.equal(signature.isUsableTime([1000, -5], 1), false);
+
 
 // 3b) Aba Resumo: sem furo de assinatura, três colunas (Plano, Data, Hora); com furo, uma coluna extra com o ID
 // numérico do furo. O ID 0 é válido (parseHoleId('0') devolve 0) e conta como furo.

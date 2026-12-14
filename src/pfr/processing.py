@@ -12,7 +12,7 @@ import pandas as pd
 from pypdf import PdfReader
 
 from .io import read_table, read_text
-from .validation import validate_signature_hole
+from .validation import SIGNATURE_TIME_MANUAL, SIGNATURE_TIME_MISSING, resolve_signature_time, validate_signature_hole
 from .charge_distribution import ChargeDistributionError, distribute_charges, redistribute_zero_charges
 
 
@@ -69,8 +69,25 @@ def _unique_integer_sequence(lower: int | None, upper: int | None, count: int, f
 
 
 
-def _fill_missing_detonating_time(series: pd.Series, enabled: bool) -> tuple[pd.Series, int]:
+def _fill_missing_detonating_time(
+    series: pd.Series,
+    enabled: bool,
+    excluded: pd.Series | None = None,
+) -> tuple[pd.Series, int]:
+    """Imputa tempos ausentes. Linhas em `excluded` (furo de assinatura sem tempo válido) saem da sequência:
+    não são âncora nem são imputadas, e os demais furos são tratados como se elas não existissem."""
     values = pd.to_numeric(series, errors="coerce")
+    if excluded is None:
+        return _fill_detonating_sequence(values, enabled)
+
+    keep = ~excluded.reindex(values.index, fill_value=False).astype(bool).to_numpy()
+    filled, imputed = _fill_detonating_sequence(values[keep].reset_index(drop=True), enabled)
+    result = pd.Series(pd.NA, index=values.index, dtype="Int64")
+    result.loc[keep] = filled.to_numpy()
+    return result, imputed
+
+
+def _fill_detonating_sequence(values: pd.Series, enabled: bool) -> tuple[pd.Series, int]:
     if not enabled:
         return values.round(0).astype("Int64"), 0
 
@@ -684,12 +701,26 @@ def build_output_frame(
     diameter_raw = _series_or_na(merged, "Diameter_m")
     diameter = diameter_raw.where(diameter_raw.isna() | (diameter_raw >= 1), (diameter_raw * 1000 / 25.4))
 
-    detonating_raw = _series_or_na(merged, "DetonatingTime")
+    # Tempo do furo de assinatura (SPEC.md, "Furo de assinatura"): "entrada" e "manual" são âncoras (arredondadas,
+    # nunca imputadas); "nao-informado" fica fora da sequência de imputação e a célula recebe o rótulo configurado.
+    signature_time = resolve_signature_time(merged, cfg, preserved)
+    signature_state = signature_time.state if signature_time is not None else None
+    detonating_raw = _series_or_na(merged, "DetonatingTime").copy()
+    time_missing = pd.Series(False, index=merged.index)
+    if signature_state == SIGNATURE_TIME_MANUAL:
+        detonating_raw = detonating_raw.where(~preserved, float(signature_time.value))
+    elif signature_state == SIGNATURE_TIME_MISSING:
+        detonating_raw = detonating_raw.where(~preserved, np.nan)
+        time_missing = preserved.copy()
     detonating_time, imputed_count = _fill_missing_detonating_time(
         detonating_raw,
         cfg["business"].get("fill_missing_detonating_time", True),
+        excluded=time_missing,
     )
-    if preserved.any():
+    if signature_state == SIGNATURE_TIME_MISSING:
+        detonating_time = detonating_time.astype("object")
+        detonating_time.loc[preserved] = signature_time.label
+    elif preserved.any():
         # O furo não pode ter o tempo imputado: a única alteração permitida é o arredondamento para inteiro.
         expected_time = detonating_raw.round(0)[preserved].astype(float)
         if (detonating_time[preserved].astype(float) != expected_time).any():
@@ -708,6 +739,10 @@ def build_output_frame(
     merged.attrs["imputed_detonating_time_count"] = imputed_count
     merged.attrs["stemming_variation_count"] = stemming_variation_count
     merged.attrs["signature_hole_count"] = int(preserved.sum())
+    # Estado do tempo do furo de assinatura para o log e o aviso do pipeline (None quando não há furo).
+    merged.attrs["signature_time_state"] = signature_state
+    merged.attrs["signature_time_description"] = signature_time.description() if signature_time is not None else None
+    merged.attrs["signature_time_label"] = signature_time.label if signature_time is not None else None
 
     charge_raw = _series_or_na(merged, "r_explosive")
     charge_values, zero_charge_count, zero_notes = _redistribute_zero_charges(charge_raw, cfg, preserved)

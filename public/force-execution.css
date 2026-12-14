@@ -82,6 +82,10 @@
 
 .signature-hole__settings > .field-help { margin-top: 11px; }
 
+/* Tempo manual do furo de assinatura: aparece só quando a entrada do furo não tem tempo válido. */
+.signature-hole__time { margin-top: 14px; }
+.signature-hole__time[hidden] { display: none; }
+
 .force-hint {
   color: #7d2026;
   font-weight: 700;

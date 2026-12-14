@@ -22,6 +22,8 @@ SCALAR_KEYS = {
     "signature_hole_id": "signatureHoleId",
     # Furo de assinatura na aba Resumo: cabeçalho da coluna extra (existe só com furo de assinatura).
     "summary_signature_column_name": "summarySignatureColumnName",
+    # Furo de assinatura sem tempo válido: rótulo da célula do tempo (linha do furo, aceito só nela).
+    "signature_hole_time_missing_label": "signatureHoleTimeMissingLabel",
     # Carga mínima por furo: passo entre as cargas de carga baixa (nenhuma carga se repete).
     "charge_minimum_step_kg": "chargeMinimumStepKg",
     # Carga zerada na redistribuição padrão (site): carga mínima dos zerados.
