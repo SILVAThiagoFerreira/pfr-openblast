@@ -43,7 +43,7 @@ for (const root of [publicRoot, docsRoot]) {
   assert.match(html, /id="manual-fire-time"/);
   assert.match(html, /for="manual-fire-time"[^>]*>Horário local do desmonte/);
   assert.match(html, /id="manual-fire-time-error"/);
-  assert.match(html, /obrigatório sem o Historial da BMO/);
+  assert.match(html, /preenchido pelo BREX/);
   assert.match(html, /id="brex-import-button"[^>]*>Importar BREX \(BMO\)/);
   assert.match(html, /id="brex-file"[^>]*accept="\.brex"/);
   assert.match(html, /id="brex-panel"[^>]*hidden/);

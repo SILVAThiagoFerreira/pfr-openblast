@@ -15,8 +15,8 @@ Sistema para gerar o plano de fogo realizado em Excel a partir de arquivos opera
 - `input/*CONFIG FINAL*.csv|xlsx` — Config Final.csv, exportado após Atualização dos Furos
 - `input/PP.pdf` — Plano de Perfuração.pdf
 - `input/PP*.xlsx` (ou `*PERFURA*.xlsx`) — Plano de Perfuração.xlsx; fornece a cota `Z Collar` quando o Config Final não traz cota válida (ver "Cota (Z)")
-- `input/HISTO-*.txt|*_histo.log` — histórico da BMO, obrigatório na validação automática e opcional na execução forçada
-- `*.brex` — relatório BREX do BMO; opcional e somente no site, para preencher a data e o horário de desmonte (ver "Importação do BREX (BMO)")
+- `input/HISTO-*.txt|*_histo.log` — histórico em texto da BMO (formato antigo); no site, o `.brex` o substitui
+- `*.brex` — relatório BREX do BMO; no site é o Historial da BMO: fornece a data e o horário do desmonte e permite a execução normal sem `HISTO` (ver "Importação do BREX (BMO)")
 
 ## Saídas
 - `output/Plano_Fogo_Realizado_<PLANO>.xlsx`

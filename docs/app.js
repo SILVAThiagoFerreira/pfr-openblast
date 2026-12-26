@@ -586,7 +586,7 @@ function sourcePlanHints(files, parsedTables) {
   return [...new Set(hints.map(normalizePlanId).filter(Boolean))];
 }
 
-async function findSources(files, { allowMissingHistory = false } = {}) {
+async function findSources(files, { allowMissingHistory = false, brexHistory = false } = {}) {
   setProgress(12, 'Lendo as tabelas e identificando os arquivos...');
   const tables = files.filter(file => /\.(csv|xlsx|xlsm)$/i.test(file.name));
   const parsedTables = await Promise.all(tables.map(async file => {
@@ -629,7 +629,7 @@ async function findSources(files, { allowMissingHistory = false } = {}) {
   const histo = histoEntry?.file;
   const pdf = files.find(file => /\.pdf$/i.test(file.name));
   if (!projectEntry || !finalEntry) throw new Error('Não foi possível identificar as tabelas. Confira se uma contém as colunas do projeto e outra as colunas do realizado.');
-  if (!histo && !allowMissingHistory) throw new Error('Envie o Historial da BMO em HISTO-*.txt ou *_histo.log. Sem ele, use “Forçar execução” e informe a data e o horário do desmonte.');
+  if (!histo && !allowMissingHistory && !brexHistory) throw new Error('Envie o Historial da BMO: o arquivo .brex (se houver mais de um disparo, clique no disparo correto na lista). Sem ele, use “Forçar execução” e informe a data e o horário do desmonte.');
   if (!pdf) throw new Error('Envie o PP.pdf.');
   const pdfHeader = decodeText(new Uint8Array(await pdf.slice(0, 5).arrayBuffer()));
   if (!pdfHeader.startsWith('%PDF-')) throw new Error(`O arquivo ${pdf.name} não parece ser um PDF válido.`);
@@ -843,7 +843,9 @@ async function generateLocally(files, chargeOptions = {}, timeOptions = {}, plan
   const names = files.map(file => file.name.trim().toLocaleLowerCase());
   if (new Set(names).size !== names.length) throw new Error('Há arquivos com nomes repetidos no envio. Renomeie-os antes de tentar novamente.');
   const force = Boolean(planOptions.force);
-  const sources = await findSources(files, { allowMissingHistory: force });
+  const brexHistory = Boolean(window.OpenBlastBrexImport.hasSelection());
+  const sources = await findSources(files, { allowMissingHistory: force, brexHistory });
+  const fromBrex = sources.histoMissing && brexHistory;
   planOptions.histoMissing = sources.histoMissing;
   setProgress(48, 'Validando colunas e identificando o plano...');
   const { projectRows, finalRows, histoText, planHints } = sources;
@@ -869,7 +871,8 @@ async function generateLocally(files, chargeOptions = {}, timeOptions = {}, plan
     manualPlanId: planIdentity.manualPlanId,
     manualFireDate,
     manualFireTime,
-    allowMissingHistory: sources.histoMissing && force
+    allowMissingHistory: sources.histoMissing && force,
+    brexHistory: fromBrex
   });
   // O horário digitado e o fallback 12:00:00 já representam o horário local
   // do desmonte. Apenas horários lidos do HISTO passam pela conversão de fuso.
@@ -881,7 +884,7 @@ async function generateLocally(files, chargeOptions = {}, timeOptions = {}, plan
   }, eventTimezoneOffset);
   if (manualFireDate) {
     event.date = window.OpenBlastPlanId.normalizeFireDate(manualFireDate);
-    event.dateSource = 'manual';
+    event.dateSource = fromBrex ? 'brex' : 'manual';
   }
   // Ordem: ID digitado -> ID dos anexos/HISTO -> nome do arquivo -> ID gerado (plan-label.js).
   const identity = window.OpenBlastPlanLabel.resolvePlanIdentity({
@@ -1015,9 +1018,9 @@ async function runGeneration(force = false) {
     const planSourceLabels = { typed: 'Digitado', documents: 'Anexos ou HISTO', 'file-name': 'Nome do arquivo (automático)', generated: 'Gerado (automático)' };
     const metricsData = [['Plano', generated.event.planId], ['Origem do ID', planSourceLabels[generated.planIdSource] || generated.planIdSource], ['Arquivo', generated.fileName], ['Data do disparo', generated.event.date], ['Horário do disparo', generated.event.time], ['Furos no Config Final', generated.sourceFinalRows.toLocaleString('pt-BR')], ['Total de furos', generated.rows.toLocaleString('pt-BR')], ['Carga realizada', `${formatKg(generated.totalCharge)} kg`]];
     metricsData.push(['Fuso horário', generated.event.timezoneOffset || (generated.event.timeSource ? 'Horário local informado' : 'Original')]);
-    metricsData.push(['Fonte da data', generated.event.dateSource === 'manual' ? 'Informada pelo usuário' : 'HISTO']);
-    metricsData.push(['Historial da BMO', generated.event.historySource === 'missing' ? 'Não anexado (forçada)' : 'Anexado']);
-    metricsData.push(['Fonte do horário', generated.event.timeSource === 'force-default' ? 'Fallback forçado (12:00:00)' : generated.event.timeSource === 'manual' ? 'Informado pelo usuário' : 'HISTO']);
+    metricsData.push(['Fonte da data', generated.event.dateSource === 'brex' ? 'BREX' : generated.event.dateSource === 'manual' ? 'Informada pelo usuário' : 'HISTO']);
+    metricsData.push(['Historial da BMO', generated.event.historySource === 'brex' ? 'BREX' : generated.event.historySource === 'missing' ? 'Não anexado (forçada)' : 'Anexado']);
+    metricsData.push(['Fonte do horário', generated.event.timeSource === 'force-default' ? 'Fallback forçado (12:00:00)' : generated.event.historySource === 'brex' ? 'BREX' : generated.event.timeSource === 'manual' ? 'Informado pelo usuário' : 'HISTO']);
     metricsData.push(['Execução', generated.event.forced ? 'Forçada' : 'Automática']);
     if (generated.signatureHoleId !== null && generated.signatureHoleId !== undefined) metricsData.push(['Furo de assinatura', generated.signatureHoleId]);
     if (generated.signatureTime) metricsData.push(['Tempo do furo de assinatura', describeSignatureTime(generated.signatureTime)]);

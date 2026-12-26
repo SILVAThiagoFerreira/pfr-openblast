@@ -8,8 +8,8 @@ Gerar um Excel de plano de fogo realizado a partir dos arquivos operacionais PP,
 - Realizado: `Config Final.csv` (`*CONFIG FINAL*`), exportado após Atualização dos Furos
 - Plano Excel: `Plano de Perfuração.xlsx` (aba `PROJETO PERFURAÇÃO`; colunas `ID`, `X Collar`, `Y Collar`, `Z Collar`; fonte da cota quando o Config Final não traz cota válida, ver "Cota (Z) do realizado")
 - Plano PDF: `Plano de Perfuração.pdf` (`PP*.pdf` ou `PP.pdf`)
-- Histórico da BMO: `.txt` ou novo padrão `*_histo.log`; obrigatório no modo automático e opcional no modo forçado
-- Relatório BREX (BMO) — opcional, somente no site: arquivo `*.brex` (XML `DB_BLASTREPORT_EXCHANGE`) exportado pelo sismógrafo BMO. Serve para preencher a data e o horário de desmonte; não entra no Excel como fonte de dados. Formato em `DATA_SCHEMA.md`, seção "Entrada BREX (BMO)".
+- Histórico da BMO: no site, o arquivo `.brex` (o `.txt`/`*_histo.log` antigo continua aceito e tem prioridade). O modo automático exige um dos dois, com o disparo do BREX selecionado; é opcional no modo forçado. A CLI Python continua exigindo o histórico em texto
+- Relatório BREX (BMO) — opcional, somente no site: arquivo `*.brex` (XML `DB_BLASTREPORT_EXCHANGE`) exportado pelo sismógrafo BMO. É o Historial da BMO atual: sem `HISTO` em texto, a data e o horário do disparo selecionado são gravados no Excel com fonte "BREX" e a execução é automática. Formato em `DATA_SCHEMA.md`, seção "Entrada BREX (BMO)".
 
 ## Regras
 - O ID do plano deve ser resolvido de forma auditável. O sistema tenta extrair o ID nesta ordem: (1) regex configurado no conteúdo do PDF, (2) regex configurado no conteúdo do HISTO, (3) padrão PP nos nomes dos arquivos de entrada, (4) `business.fallback_plan_id`. O modo `"auto"` habilita todas as fontes; o modo `"fallback"` usa apenas nomes de arquivo e fallback.

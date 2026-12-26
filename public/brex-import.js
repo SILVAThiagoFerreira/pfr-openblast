@@ -251,6 +251,7 @@
 
   window.OpenBlastBrexImport = {
     importFiles,
+    hasSelection: () => Boolean(chosen && fireDateInput.value && fireTimeInput.value),
     isBrexFile: file => /\.brex$/i.test(file.name)
   };
 

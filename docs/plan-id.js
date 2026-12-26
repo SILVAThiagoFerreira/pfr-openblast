@@ -260,6 +260,10 @@
       }
     }
     const source = String(text ?? '');
+    if (!source.trim() && options.brexHistory) {
+      const event = missingHistoryPlanAndFire(normalizedHints, manualPlanId, manualFireTime, options.manualFireDate);
+      return { ...event, forced: Boolean(options.force), dateSource: 'brex', historySource: 'brex' };
+    }
     if (!source.trim() && options.force && options.allowMissingHistory) {
       return missingHistoryPlanAndFire(normalizedHints, manualPlanId, manualFireTime, options.manualFireDate);
     }
@@ -323,7 +327,7 @@
     const event = resolvePlanAndFireFromHistory(text, hints, { ...options, manualFireDate });
     if (manualFireDate) {
       event.date = manualFireDate;
-      event.dateSource = 'manual';
+      event.dateSource = event.historySource === 'brex' ? 'brex' : 'manual';
     }
     return event;
   }

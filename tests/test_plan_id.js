@@ -110,4 +110,10 @@ assert.deepEqual(JSON.parse(JSON.stringify(planId.resolvePlanAndFire(unrelatedHi
 });
 assert.throws(() => planId.resolvePlanAndFire(crossMonthHistory, ['440726', '550726'], { force: true }), /ID manual/);
 
+const fromBrex = planId.resolvePlanAndFire('', ['691226'], { brexHistory: true, manualFireDate: '2026-12-24', manualFireTime: '12:00:22' });
+assert.equal(fromBrex.forced, false);
+assert.equal(fromBrex.historySource, 'brex');
+assert.equal(fromBrex.dateSource, 'brex');
+assert.equal(fromBrex.time, '12:00:22');
+
 console.log('plan-id tests passed');
